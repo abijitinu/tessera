@@ -13,7 +13,11 @@ A camera for Android that turns everything you point it at into real pixel art, 
 - **Gallery photos** work too, through the system photo picker, with no storage permission.
 - **Private.** The only device permission is the camera. No internet, ads or tracking.
 
-Requires Android 10 or newer.
+## Download
+
+Get the APK from the [latest release](https://github.com/abijitinu/dotshot/releases/latest) and
+open it on your phone. Dotshot needs Android 10 or newer. The first time, Android asks you to allow
+installs from your browser or file manager.
 
 ## Building
 
@@ -28,6 +32,18 @@ The unsigned APK ends up in `app/build/outputs/apk/release/`. Run the tests with
 ```bash
 ./gradlew testDebugUnitTest
 ```
+
+## Releasing
+
+Raise `versionCode` and `versionName` in `app/build.gradle.kts`, add a changelog at
+`fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, then push a matching tag:
+
+```bash
+git tag -a v1.1.0 -m "Dotshot 1.1.0" && git push origin v1.1.0
+```
+
+The [release workflow](.github/workflows/release.yml) tests, builds and signs the APK and attaches
+it to a GitHub release.
 
 ## How it works
 
