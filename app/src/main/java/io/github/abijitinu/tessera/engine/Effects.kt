@@ -24,9 +24,11 @@ fun interface TextPainter {
  */
 internal object TesseraEffects {
 
-    fun apply(work: PixelBuffer, s: Settings, subject: AreaMask?, text: TextPainter): PixelBuffer {
+    fun apply(work: PixelBuffer, s: Settings, subject: AreaMask?, text: TextPainter, second: PixelBuffer? = null): PixelBuffer {
         val t = s.tuning
         return when (s.effect) {
+            Effect.DOUBLE -> double(work, second, t.detail, t.style)
+            Effect.TILTSHIFT -> tiltShift(work, t.detail, t.style)
             Effect.KALEIDO -> kaleido(work, t.detail, mono = t.style == 1)
             Effect.SHUFFLE -> shuffle(work, t.detail, t.style, s.seed)
             Effect.FOLD -> fold(work, t.style)
@@ -39,6 +41,134 @@ internal object TesseraEffects {
             Effect.GLITCH -> glitch(work, t.detail, mono = t.style == 0, seed = s.seed)
             Effect.DUOTONE -> duotone(work, t.detail, t.style)
             else -> error("${s.effect} is not a Tessera effect")
+        }
+    }
+
+    /**
+     * Two exposures on one frame. [second] is the other shot; without one, the picture is laid over
+     * a mirrored, enlarged copy of itself. [amount] is how much of the second shows, in percent.
+     * Styles: 0 adds light like film (screen), 1 keeps the darks of both (multiply), 2 mixes evenly.
+     */
+    fun double(work: PixelBuffer, second: PixelBuffer?, amount: Int, style: Int): PixelBuffer {
+        val w = work.width
+        val h = work.height
+        val other = second ?: selfExposure(work)
+        val a = amount / 100f
+        val out = PixelBuffer(w, h)
+        for (i in 0 until w * h) {
+            val p = work.argb[i]
+            val q = other.argb[i]
+            fun mix(shift: Int): Int {
+                var x = ((p shr shift) and 0xFF) / 255f
+                var y = ((q shr shift) and 0xFF) / 255f
+                // Balance: below half the second shot fades in, above half the first fades out,
+                // towards the colour that leaves the other untouched (black to add light, white to darken).
+                val neutral = if (style == 1) 1f else 0f
+                y = neutral + (y - neutral) * minOf(1f, a * 2)
+                x = neutral + (x - neutral) * minOf(1f, (1 - a) * 2)
+                val v = when (style) {
+                    0 -> 1 - (1 - x) * (1 - y)
+                    1 -> x * y
+                    else -> ((p shr shift) and 0xFF) / 255f * (1 - a) + ((q shr shift) and 0xFF) / 255f * a
+                }
+                return byteOf(v.coerceIn(0f, 1f) * 255)
+            }
+            out.argb[i] = argb(mix(16), mix(8), mix(0))
+        }
+        return out
+    }
+
+    /** The picture mirrored and enlarged a little, as a stand-in second exposure. */
+    private fun selfExposure(work: PixelBuffer): PixelBuffer {
+        val w = work.width
+        val h = work.height
+        val scale = 1.3f
+        return PixelBuffer(w, h, IntArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            bilinear(work, (w - 1 - x - w / 2f) / scale + w / 2f + w * 0.08f, (y - h / 2f) / scale + h / 2f - h * 0.05f)
+        })
+    }
+
+    /**
+     * Tilt-shift miniature: one band stays sharp and the blur grows away from it, with colours
+     * lifted like a toy model. [blur] is the strongest blur in thousandths of the width.
+     * Styles: 0 a level band, 1 an upright band, 2 a round spot.
+     */
+    fun tiltShift(work: PixelBuffer, blur: Int, style: Int): PixelBuffer {
+        val w = work.width
+        val h = work.height
+        val radius = maxOf(1, (blur.toFloat() * w / 1000).roundToInt())
+        val soft = boxBlur(work, maxOf(1, radius / 2))
+        val softer = boxBlur(work, radius)
+        val out = PixelBuffer(w, h)
+        for (y in 0 until h) for (x in 0 until w) {
+            val u = (x + 0.5f) / w
+            val v = (y + 0.5f) / h
+            val d = when (style) {
+                0 -> abs(v - 0.58f)
+                1 -> abs(u - 0.5f)
+                else -> hypot(u - 0.5f, (v - 0.55f) * h / w)
+            }
+            // Sharp inside the band, then smoothly fully blurred over the next quarter of the picture.
+            val t = ((d - 0.1f) / 0.25f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
+            val i = y * w + x
+            val c = when {
+                t <= 0f -> work.argb[i]
+                t < 0.5f -> lerp(work.argb[i], soft.argb[i], t * 2)
+                else -> lerp(soft.argb[i], softer.argb[i], t * 2 - 1)
+            }
+            out.argb[i] = miniature(c)
+        }
+        return out
+    }
+
+    /** Brighter, punchier colour, as in tilt-shift photos of real places. */
+    private fun miniature(c: Int): Int {
+        val l = luma(c) * 255
+        fun ch(v: Int) = byteOf(((l + (v - l) * 1.35f) - 128) * 1.08f + 128 + 6)
+        return argb(ch(red(c)), ch(green(c)), ch(blue(c)))
+    }
+
+    private fun lerp(a: Int, b: Int, t: Float) = argb(
+        byteOf(red(a) + (red(b) - red(a)) * t),
+        byteOf(green(a) + (green(b) - green(a)) * t),
+        byteOf(blue(a) + (blue(b) - blue(a)) * t),
+    )
+
+    /** Three box blurs in each direction, which look close to a true lens blur. Works in place to spare memory. */
+    private fun boxBlur(src: PixelBuffer, radius: Int): PixelBuffer {
+        val w = src.width
+        val h = src.height
+        val channels = arrayOf(
+            IntArray(w * h) { red(src.argb[it]) },
+            IntArray(w * h) { green(src.argb[it]) },
+            IntArray(w * h) { blue(src.argb[it]) },
+        )
+        val line = IntArray(maxOf(w, h))
+        for (c in channels) repeat(3) {
+            blurPass(c, w, h, radius, rows = true, line)
+            blurPass(c, w, h, radius, rows = false, line)
+        }
+        val (r, g, b) = channels
+        return PixelBuffer(w, h, IntArray(w * h) { argb(r[it], g[it], b[it]) })
+    }
+
+    /** A running-sum box blur along every row or column of [c], with edges held. [line] is scratch space. */
+    private fun blurPass(c: IntArray, w: Int, h: Int, r: Int, rows: Boolean, line: IntArray) {
+        val lines = if (rows) h else w
+        val len = if (rows) w else h
+        val stride = if (rows) 1 else w
+        val n = 2 * r + 1
+        for (l in 0 until lines) {
+            val start = if (rows) l * w else l
+            for (k in 0 until len) line[k] = c[start + k * stride]
+            var sum = 0
+            for (k in -r..r) sum += line[k.coerceIn(0, len - 1)]
+            for (k in 0 until len) {
+                c[start + k * stride] = sum / n
+                sum += line[minOf(k + r + 1, len - 1)] - line[maxOf(k - r, 0)]
+            }
         }
     }
 

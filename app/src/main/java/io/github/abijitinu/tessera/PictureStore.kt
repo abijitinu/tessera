@@ -23,6 +23,9 @@ import java.util.Locale
 /** A picture Tessera saved. [version] changes whenever the picture is edited. */
 data class Shot(val id: Long, val uri: Uri, val version: Long)
 
+/** What a picture was made from: its photo, settings, and for Double the other exposure. */
+class Kept(val photo: PixelBuffer, val settings: Settings, val second: PixelBuffer?)
+
 /**
  * Saves finished pictures as PNG in Pictures/Tessera, which keeps every pixel exactly as drawn.
  * Next to each one, in the app's private storage, goes the photo it was made from and its
@@ -33,7 +36,7 @@ class PictureStore(private val context: Context) {
     private val originals = File(context.filesDir, "originals")
 
     /** Saves a new picture and returns it. */
-    fun save(image: PixelBuffer, original: PixelBuffer, settings: Settings): Shot {
+    fun save(image: PixelBuffer, original: PixelBuffer, settings: Settings, second: PixelBuffer? = null): Shot {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName())
             put(MediaStore.Images.Media.MIME_TYPE, MIME)
@@ -49,14 +52,14 @@ class PictureStore(private val context: Context) {
             throw e
         }
         val id = ContentUris.parseId(uri)
-        keepOriginal(id, original, settings)
+        keepOriginal(id, original, settings, second)
         return Shot(id, uri, System.currentTimeMillis())
     }
 
     /** Writes an edited picture over [shot]. */
-    fun replace(shot: Shot, image: PixelBuffer, original: PixelBuffer, settings: Settings): Shot {
+    fun replace(shot: Shot, image: PixelBuffer, original: PixelBuffer, settings: Settings, second: PixelBuffer?): Shot {
         (resolver.openOutputStream(shot.uri, "wt") ?: throw IOException("No output stream")).use { write(image, it) }
-        keepOriginal(shot.id, original, settings)
+        keepOriginal(shot.id, original, settings, second)
         return shot.copy(version = System.currentTimeMillis())
     }
 
@@ -64,10 +67,12 @@ class PictureStore(private val context: Context) {
         resolver.delete(shot.uri, null, null)
         File(originals, "${shot.id}.jpg").delete()
         File(originals, "${shot.id}.txt").delete()
+        File(originals, "${shot.id}-2.jpg").delete()
     }
 
     /** Every picture in Pictures/Tessera that this app can see, newest first. */
     fun list(): List<Shot> {
+        val started = System.currentTimeMillis()
         val shots = ArrayList<Shot>()
         resolver.query(
             COLLECTION,
@@ -83,19 +88,26 @@ class PictureStore(private val context: Context) {
         }
         // Forget the originals of pictures deleted in other apps.
         val known = shots.map { it.id.toString() }.toSet()
-        originals.listFiles()?.forEach { if (it.nameWithoutExtension !in known) it.delete() }
+        // Files written since the query began belong to a shot being saved right now.
+        originals.listFiles()?.forEach {
+            if (it.nameWithoutExtension.substringBefore('-') !in known && it.lastModified() < started) it.delete()
+        }
         return shots
     }
 
     /** The photo and settings [shot] was made from, or null if they weren't kept. */
-    fun original(shot: Shot): Pair<PixelBuffer, Settings>? {
-        val photo = File(originals, "${shot.id}.jpg")
-        if (!photo.exists()) return null
-        val bitmap = BitmapFactory.decodeFile(photo.path) ?: return null
+    fun original(shot: Shot): Kept? {
+        val photo = readPhoto(File(originals, "${shot.id}.jpg")) ?: return null
+        val settings = Settings.decode(File(originals, "${shot.id}.txt").takeIf { it.exists() }?.readText())
+        return Kept(photo, settings, readPhoto(File(originals, "${shot.id}-2.jpg")))
+    }
+
+    private fun readPhoto(file: File): PixelBuffer? {
+        if (!file.exists()) return null
+        val bitmap = BitmapFactory.decodeFile(file.path) ?: return null
         val pixels = IntArray(bitmap.width * bitmap.height)
         bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-        val settings = Settings.decode(File(originals, "${shot.id}.txt").takeIf { it.exists() }?.readText())
-        return PixelBuffer(bitmap.width, bitmap.height, pixels) to settings
+        return PixelBuffer(bitmap.width, bitmap.height, pixels)
     }
 
     /** The picture, shrunk so its long side is at most [maxSide]. */
@@ -107,12 +119,16 @@ class PictureStore(private val context: Context) {
 
     fun thumbnail(shot: Shot, side: Int): Bitmap = resolver.loadThumbnail(shot.uri, Size(side, side), null)
 
-    private fun keepOriginal(id: Long, original: PixelBuffer, settings: Settings) {
+    private fun keepOriginal(id: Long, original: PixelBuffer, settings: Settings, second: PixelBuffer?) {
         originals.mkdirs()
-        File(originals, "$id.jpg").outputStream().use {
-            original.toBitmap().compress(Bitmap.CompressFormat.JPEG, 95, it)
-        }
+        writeJpeg(original, File(originals, "$id.jpg"))
+        val other = File(originals, "$id-2.jpg")
+        if (second != null) writeJpeg(second, other) else other.delete()
         File(originals, "$id.txt").writeText(settings.encode())
+    }
+
+    private fun writeJpeg(image: PixelBuffer, file: File) = file.outputStream().use {
+        if (!image.toBitmap().compress(Bitmap.CompressFormat.JPEG, 95, it)) throw IOException("JPEG encoding failed")
     }
 
     private fun write(image: PixelBuffer, out: OutputStream) {

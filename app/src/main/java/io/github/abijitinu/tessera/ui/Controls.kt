@@ -415,6 +415,8 @@ private val Effect.label: Int
         Effect.MOSAIC -> R.string.effect_mosaic
         Effect.FILM -> R.string.effect_film
         Effect.PRINT -> R.string.effect_print
+        Effect.DOUBLE -> R.string.effect_double
+        Effect.TILTSHIFT -> R.string.effect_tiltshift
         Effect.KALEIDO -> R.string.effect_kaleido
         Effect.SHUFFLE -> R.string.effect_shuffle
         Effect.FOLD -> R.string.effect_fold
@@ -430,6 +432,8 @@ private val Effect.label: Int
 
 private val Effect.detailLabel: Int
     get() = when (this) {
+        Effect.DOUBLE -> R.string.detail_balance
+        Effect.TILTSHIFT -> R.string.detail_blur
         Effect.KALEIDO -> R.string.detail_tiles
         Effect.SHUFFLE -> R.string.detail_slices
         Effect.FLUTED -> R.string.detail_flutes
@@ -442,11 +446,14 @@ private val Effect.detailLabel: Int
         else -> R.string.tab_size
     }
 
-private fun detailText(effect: Effect, value: Int) = if (effect == Effect.STRETCH) "$value%" else value.toString()
+private fun detailText(effect: Effect, value: Int) =
+    if (effect == Effect.STRETCH || effect == Effect.DOUBLE) "$value%" else value.toString()
 
 /** Names for each [Effect.styles] index, in the order the engine numbers them. */
 private val Effect.styleLabels: List<Int>
     get() = when (this) {
+        Effect.DOUBLE -> listOf(R.string.style_lighten, R.string.style_darken, R.string.style_even)
+        Effect.TILTSHIFT -> listOf(R.string.style_level, R.string.style_vertical, R.string.style_spot)
         Effect.KALEIDO -> listOf(R.string.style_color, R.string.style_mono)
         Effect.SHUFFLE -> listOf(R.string.style_columns, R.string.style_rows, R.string.style_both)
         Effect.FOLD -> listOf(R.string.style_sides, R.string.style_top, R.string.style_both)

@@ -59,6 +59,8 @@ data class UiState(
     val viewing: Int = 0,
     /** Shots being rendered and saved right now. */
     val saving: Int = 0,
+    /** Double's first shot is taken and the camera waits for the second. */
+    val awaitingSecond: Boolean = false,
     /** Counts shutter presses, so the screen can flash for each. */
     val shutterCount: Int = 0,
     val busy: Boolean = false,
@@ -102,12 +104,17 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     /** The photo behind the picture being edited. */
     private var photo: PixelBuffer? = null
+    /** Double's other exposure for the picture being edited. */
+    private var editSecond: PixelBuffer? = null
+    /** Double's first shot, waiting for the second. */
+    @Volatile private var firstExposure: PixelBuffer? = null
     /** The edit's effect and plain photo, so painting only has to mix them again. */
     private var layers: Layers? = null
     private var renderJob: Job? = null
     private var frameCount = 0L
 
-    @Volatile private var captureRequested = false
+    /** The newest camera frame and whether it came from the front camera. */
+    @Volatile private var latestFrame: Pair<PixelBuffer, Boolean>? = null
 
     init {
         viewModelScope.launch(Dispatchers.Default) {
@@ -127,15 +134,18 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     fun onFrame(image: ImageProxy) = image.use {
         val now = _state.value
         if (now.screen != Screen.CAMERA) return@use
-        val frame = reader.read(image)
-        if (captureRequested) {
-            captureRequested = false
-            // Front camera shots are mirrored like the preview, so the picture matches what was seen.
-            val shot = if (now.frontCamera) frame.mirrored() else frame.copy()
-            viewModelScope.launch { takeShot(shot, now.camera) }
-        }
+        // A copy, because the reader reuses its memory and the shutter may keep this frame.
+        val frame = reader.read(image).copy()
+        latestFrame = frame to now.frontCamera
+        val first = firstExposure
+        val double = now.camera.effect == Effect.DOUBLE
+        // Before Double's first shot, show the camera as it is: an even mix of a frame with itself.
+        val live = if (double && first == null) now.camera.tune { it.copy(style = 2) } else now.camera
         val art = try {
-            liveRenderer.render(frame, now.camera, LIVE_SIZE, mirror = now.frontCamera, grid = true, grainSeed = frameCount++)
+            liveRenderer.render(
+                frame, live, LIVE_SIZE, mirror = now.frontCamera, grid = true, grainSeed = frameCount++,
+                second = if (double) first ?: (if (now.frontCamera) frame.mirrored() else frame) else null,
+            )
         } catch (e: Exception) {
             android.util.Log.w("Tessera", "Frame failed", e)
             return@use
@@ -143,20 +153,41 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.screen == Screen.CAMERA) _picture.value = art
     }
 
+    /** Takes the frame on screen right now, so there is no shutter delay and no shot is lost. */
     fun capture() {
-        if (_state.value.screen != Screen.CAMERA) return
-        captureRequested = true
+        val now = _state.value
+        if (now.screen != Screen.CAMERA) return
+        val (frame, front) = latestFrame ?: return
         _state.update { it.copy(shutterCount = it.shutterCount + 1) }
+        // Front camera shots are mirrored like the preview, so the picture matches what was seen.
+        val shot = if (front) frame.mirrored() else frame
+        val first = firstExposure
+        if (now.camera.effect == Effect.DOUBLE && first == null) {
+            firstExposure = shot
+            _state.update { it.copy(awaitingSecond = true) }
+        } else {
+            firstExposure = null
+            _state.update { it.copy(awaitingSecond = false) }
+            viewModelScope.launch { takeShot(shot, now.camera, first) }
+        }
     }
 
-    /** Renders [source] at full size and saves it straight away. */
-    private suspend fun takeShot(source: PixelBuffer, settings: Settings) {
+    /** Forgets Double's first shot, to start again. */
+    fun discardFirstExposure() {
+        firstExposure = null
+        _state.update { it.copy(awaitingSecond = false) }
+    }
+
+    /** Renders [source] at full size and saves it straight away. [second] is Double's other shot. */
+    private suspend fun takeShot(source: PixelBuffer, settings: Settings, second: PixelBuffer?) {
         _state.update { it.copy(saving = it.saving + 1) }
         try {
             saveQueue.withLock {
                 val saved = attempt(R.string.save_failed) {
-                    val art = synchronized(stillRenderer) { stillRenderer.render(source, settings, EXPORT_SIZE, grainSeed = STILL_SEED) }
-                    val shot = store.save(art.image, source, settings)
+                    val art = synchronized(stillRenderer) {
+                        stillRenderer.render(source, settings, EXPORT_SIZE, grainSeed = STILL_SEED, second = second)
+                    }
+                    val shot = store.save(art.image, source, settings, second)
                     _latest.value = smallCopy(art.image)
                     shot
                 }
@@ -169,6 +200,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     fun openViewer(index: Int = 0) {
         if (_state.value.shots.isEmpty()) return
+        latestFrame = null
         _state.update { it.copy(screen = Screen.VIEWER, viewing = index.coerceIn(0, it.shots.lastIndex)) }
     }
 
@@ -204,7 +236,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                 report(R.string.edit_unavailable)
                 return@launch
             }
-            startEdit(kept.first, Edit(kept.second, shot))
+            startEdit(kept.photo, Edit(kept.settings, shot), kept.second)
         }
     }
 
@@ -216,8 +248,10 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun startEdit(source: PixelBuffer, edit: Edit) {
+    private fun startEdit(source: PixelBuffer, edit: Edit, second: PixelBuffer? = null) {
         photo = source
+        editSecond = second
+        latestFrame = null
         layers = null
         _picture.value = null
         _state.update { it.copy(screen = Screen.EDIT, edit = edit) }
@@ -243,6 +277,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         val now = _state.value
         val edit = now.edit ?: return
         val source = photo ?: return
+        val second = editSecond
         if (now.busy) return
         _state.update { it.copy(busy = true) }
         viewModelScope.launch {
@@ -250,10 +285,10 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
                 renderJob?.join()
                 val saved = attempt(R.string.save_failed) {
                     val art = synchronized(stillRenderer) {
-                        stillRenderer.render(source, edit.settings, EXPORT_SIZE, area = edit.area, grainSeed = STILL_SEED)
+                        stillRenderer.render(source, edit.settings, EXPORT_SIZE, area = edit.area, grainSeed = STILL_SEED, second = second)
                     }
-                    val shot = if (edit.shot != null) store.replace(edit.shot, art.image, source, edit.settings)
-                    else store.save(art.image, source, edit.settings)
+                    val shot = if (edit.shot != null) store.replace(edit.shot, art.image, source, edit.settings, second)
+                    else store.save(art.image, source, edit.settings, second)
                     shot to smallCopy(art.image)
                 } ?: return@launch
                 val (shot, small) = saved
@@ -280,6 +315,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(edit = edit.copy(settings = after, area = if (reframed) AreaMask.empty(after.shape) else edit.area)) }
             renderEdit()
         } else {
+            // Double's first shot only makes sense while Double is chosen.
+            if (change(_state.value.camera).effect != Effect.DOUBLE) discardFirstExposure()
             _state.update { it.copy(camera = change(it.camera)) }
             prefs.edit { putString(KEY_SETTINGS, _state.value.camera.encode()) }
         }
@@ -325,6 +362,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun switchCamera() {
+        latestFrame = null
         _state.update { it.copy(frontCamera = !it.frontCamera) }
         prefs.edit { putBoolean(KEY_FRONT, _state.value.frontCamera) }
     }
@@ -340,7 +378,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         renderJob = viewModelScope.launch {
             val made = withContext(Dispatchers.Default) {
                 synchronized(stillRenderer) {
-                    stillRenderer.layers(source, edit.settings, EDIT_SIZE, mirror = false, subject = edit.area, grainSeed = STILL_SEED)
+                    stillRenderer.layers(
+                        source, edit.settings, EDIT_SIZE, mirror = false, subject = edit.area, grainSeed = STILL_SEED, second = editSecond,
+                    )
                 }
             }
             layers = made
@@ -364,8 +404,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private fun refreshShots() {
         viewModelScope.launch {
             val shots = attempt(0) { store.list() } ?: return@launch
-            _state.update { it.copy(shots = shots) }
-            refreshLatest(shots)
+            // A shot taken while the list loaded is kept: MediaStore ids only grow, so newest is highest.
+            _state.update { s -> s.copy(shots = (s.shots + shots).distinctBy { it.id }.sortedByDescending { it.id }) }
+            refreshLatest(_state.value.shots)
         }
     }
 

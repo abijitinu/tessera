@@ -1,9 +1,11 @@
 Tessera is a camera that remixes everything you point it at, live. Pick an effect, watch the viewfinder change, and take the shot. It's saved straight away.
 
-<b>15 effects</b>
+<b>17 effects</b>
 <ul>
 <li>Pixel: real pixel art with scene or fixed palettes and dithering</li>
 <li>Mosaic, Film and Print: big colour blocks, soft grain, or ink on paper</li>
+<li>Double: layer two shots into one double exposure</li>
+<li>Tilt-shift: turn real places into miniatures</li>
 <li>Kaleido, Shuffle and Fold: slice the picture into mirrored and rearranged tiles</li>
 <li>Fluted glass, Stretch and Glitch: reeded glass, pixel streaks and split colours</li>
 <li>Halftone, Bitmap, ASCII, Low poly and Duotone: graphic print and poster looks</li>

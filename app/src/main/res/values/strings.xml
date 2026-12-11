@@ -14,6 +14,8 @@
     <string name="effect_mosaic">Mosaic</string>
     <string name="effect_film">Film</string>
     <string name="effect_print">Print</string>
+    <string name="effect_double">Double</string>
+    <string name="effect_tiltshift">Tilt-shift</string>
     <string name="effect_kaleido">Kaleido</string>
     <string name="effect_shuffle">Shuffle</string>
     <string name="effect_fold">Fold</string>
@@ -26,6 +28,8 @@
     <string name="effect_glitch">Glitch</string>
     <string name="effect_duotone">Duotone</string>
 
+    <string name="detail_balance">Balance</string>
+    <string name="detail_blur">Blur</string>
     <string name="detail_tiles">Tiles</string>
     <string name="detail_slices">Slices</string>
     <string name="detail_flutes">Flutes</string>
@@ -59,6 +63,14 @@
     <string name="style_sunset">Sunset</string>
     <string name="style_3d">3D</string>
     <string name="style_ocean">Ocean</string>
+    <string name="style_lighten">Lighten</string>
+    <string name="style_darken">Darken</string>
+    <string name="style_even">Even</string>
+    <string name="style_level">Level</string>
+    <string name="style_spot">Spot</string>
+    <string name="double_first">Take two shots to layer them</string>
+    <string name="double_second">First shot taken. Now take the second.</string>
+    <string name="double_restart">Start over</string>
     <string name="new_mix">New mix</string>
     <string name="more_settings">More settings</string>
     <string name="change_shape">Change shape, now %1$s</string>

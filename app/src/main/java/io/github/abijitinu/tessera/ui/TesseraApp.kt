@@ -58,6 +58,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -94,6 +95,7 @@ import io.github.abijitinu.tessera.Screen
 import io.github.abijitinu.tessera.Shot
 import io.github.abijitinu.tessera.UiEvent
 import io.github.abijitinu.tessera.UiState
+import io.github.abijitinu.tessera.engine.Effect
 import io.github.abijitinu.tessera.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -194,6 +196,25 @@ private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -
             Box(modifier) {
                 Picture(model, editing = false, painting = false, hint = false, modifier = Modifier.fillMaxSize())
                 if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
+                if (state.camera.effect == Effect.DOUBLE) {
+                    Row(
+                        Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Night.copy(alpha = 0.85f))
+                            .padding(start = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            stringResource(if (state.awaitingSecond) R.string.double_second else R.string.double_first),
+                            Modifier.weight(1f, fill = false).padding(vertical = 12.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Cream,
+                        )
+                        if (state.awaitingSecond) {
+                            TextButton(model::discardFirstExposure) { Text(stringResource(R.string.double_restart), color = Coral) }
+                        } else {
+                            Spacer(Modifier.width(12.dp))
+                        }
+                    }
+                }
             }
         },
         top = {
@@ -296,13 +317,24 @@ private fun CoverImage(image: ImageBitmap, modifier: Modifier) {
 @Composable
 private fun ViewerScreen(model: CameraViewModel, state: UiState) {
     val shots = state.shots
+    // The pager keeps its first page-count function, so it must always read the latest list.
+    val latestShots by rememberUpdatedState(shots)
     if (shots.isEmpty()) return
-    val pager = rememberPagerState(initialPage = state.viewing.coerceIn(0, shots.lastIndex)) { shots.size }
+    val pager = rememberPagerState(initialPage = state.viewing.coerceIn(0, shots.lastIndex)) { latestShots.size }
     val current = shots.getOrNull(pager.currentPage) ?: shots.last()
     var confirmDelete by remember { mutableStateOf<Shot?>(null) }
+    // Opened while a shot was still saving: show that shot as soon as it arrives.
+    val waitingForShot = remember { state.saving > 0 && state.viewing == 0 }
+    val newest = shots.first().id
+    val newestAtOpen = remember { newest }
+    LaunchedEffect(newest) {
+        if (waitingForShot && newest != newestAtOpen && pager.currentPage <= 1) pager.scrollToPage(0)
+    }
     ScreenLayout(
         picture = { modifier ->
-            HorizontalPager(pager, modifier, key = { shots[it].id }) { page -> ShotImage(model, shots[page]) }
+            HorizontalPager(pager, modifier, key = { latestShots.getOrNull(it)?.id ?: -it.toLong() }) { page ->
+                latestShots.getOrNull(page)?.let { ShotImage(model, it) }
+            }
         },
         top = {
             Row(

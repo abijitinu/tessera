@@ -1,7 +1,7 @@
 # Tessera
 
 A camera for Android that remixes everything you point it at, live: pixel art, mosaics, film grain,
-kaleidoscopes, glass, halftone, ASCII and more. The Android sibling of the Tessera web app.
+kaleidoscopes, tilt-shift, double exposure, glass, halftone, ASCII and more. The Android sibling of the Tessera web app.
 
 <a href="https://github.com/abijitinu/tessera/releases/latest/download/tessera.apk"><img src="https://img.shields.io/badge/Download-APK-FF6B5E?style=for-the-badge&logo=android&logoColor=white" alt="Download the APK" height="40"></a>
 
@@ -9,9 +9,10 @@ Free, no ads, no tracking. Android 10 or newer.
 
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Live kaleidoscope view"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="A mosaic painted over part of a photo"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Live halftone view">
 
-- **15 effects, live in the viewfinder.** Pixel, Mosaic, Film, Print, Kaleido, Shuffle, Fold,
-  Fluted glass, Stretch, Halftone, Bitmap, ASCII, Low poly, Glitch and Duotone, each with its own
-  detail and style settings.
+- **17 effects, live in the viewfinder.** Pixel, Mosaic, Film, Print, Double exposure, Tilt-shift,
+  Kaleido, Shuffle, Fold, Fluted glass, Stretch, Halftone, Bitmap, ASCII, Low poly, Glitch and
+  Duotone, each with its own detail and style settings.
+- **Double exposure** takes two shots in a row, from either camera, and layers them as film would.
 - **Shoot and it's saved.** Every shot goes straight to Pictures/Tessera as a lossless PNG.
 - **Your pictures, one tap away.** The thumbnail next to the shutter opens them. Swipe through,
   share, edit or delete.

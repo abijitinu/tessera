@@ -43,8 +43,9 @@ class Renderer(private val text: TextPainter) {
         area: AreaMask? = null,
         grid: Boolean = false,
         grainSeed: Long = 1,
+        second: PixelBuffer? = null,
     ): Rendered {
-        if (area != null) return layers(source, s, long, mirror, area, grainSeed).blend(area)
+        if (area != null) return layers(source, s, long, mirror, area, grainSeed, second).blend(area)
         if (s.effect.kind == Kind.PIXEL) {
             val small = pixels.render(source, s, mirror)
             val finish = s.effect.finish
@@ -52,11 +53,23 @@ class Renderer(private val text: TextPainter) {
             return Rendered(Finisher.apply(small, finish, long, grainSeed), crisp = finish == Finish.SHARP)
         }
         val (w, h) = sizeFor(s.shape, long)
-        return Rendered(TesseraEffects.apply(photo(source, s, w, h, mirror), s, null, text), crisp = false)
+        val other = second?.let { photo(it, s, w, h, mirror = false) }
+        return Rendered(TesseraEffects.apply(photo(source, s, w, h, mirror), s, null, text, other), crisp = false)
     }
 
-    /** The effect and photo separately. [subject] tells Stretch where to start its streaks. */
-    fun layers(source: PixelBuffer, s: Settings, long: Int, mirror: Boolean, subject: AreaMask?, grainSeed: Long = 1): Layers {
+    /**
+     * The effect and photo separately. [subject] tells Stretch where to start its streaks, and
+     * [second] is Double's other exposure, already the right way round.
+     */
+    fun layers(
+        source: PixelBuffer,
+        s: Settings,
+        long: Int,
+        mirror: Boolean,
+        subject: AreaMask?,
+        grainSeed: Long = 1,
+        second: PixelBuffer? = null,
+    ): Layers {
         if (s.effect.kind == Kind.PIXEL) {
             val small = pixels.render(source, s, mirror)
             val big = Finisher.apply(small, s.effect.finish, long, grainSeed)
@@ -64,7 +77,8 @@ class Renderer(private val text: TextPainter) {
         }
         val (w, h) = sizeFor(s.shape, long)
         val work = photo(source, s, w, h, mirror)
-        val effect = TesseraEffects.apply(work, s, subject?.takeUnless { it.isEmpty() }, text)
+        val other = second?.let { photo(it, s, w, h, mirror = false) }
+        val effect = TesseraEffects.apply(work, s, subject?.takeUnless { it.isEmpty() }, text, other)
         // Streaks are meant to run out of the painted subject, so they aren't cut off at its edge.
         return if (s.effect == Effect.STRETCH) Layers(effect, effect, 0, 0, false) else Layers(effect, work, 0, 0, false)
     }

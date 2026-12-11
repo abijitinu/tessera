@@ -164,6 +164,34 @@ class EffectsTest {
     }
 
     @Test
+    fun `double exposure lightens, darkens and mixes`() {
+        val a = resample(photo, cropTo(300, 300, Shape.SQUARE), 100, 100)
+        val b = a.mirrored()
+        val light = TesseraEffects.double(a, b, 50, 0)
+        val dark = TesseraEffects.double(a, b, 50, 1)
+        val even = TesseraEffects.double(a, a, 50, 2)
+        for (i in a.argb.indices step 37) {
+            assertTrue(luma(light.argb[i]) >= maxOf(luma(a.argb[i]), luma(b.argb[i])) - 0.01f)
+            assertTrue(luma(dark.argb[i]) <= minOf(luma(a.argb[i]), luma(b.argb[i])) + 0.01f)
+            assertTrue(abs(red(even.argb[i]) - red(a.argb[i])) <= 1)
+        }
+    }
+
+    @Test
+    fun `tilt-shift keeps its band sharp and blurs the rest`() {
+        // Fine stripes: easy to see whether detail survives.
+        val a = PixelBuffer(200, 200, IntArray(200 * 200) { if (it % 200 / 2 % 2 == 0) argb(40, 40, 40) else argb(220, 220, 220) })
+        val out = TesseraEffects.tiltShift(a, 30, 0)
+        fun edges(img: PixelBuffer, rows: IntRange): Double {
+            var sum = 0.0
+            for (y in rows) for (x in 1 until img.width) sum += abs(luma(img[x, y]) - luma(img[x - 1, y]))
+            return sum
+        }
+        assertTrue("band lost detail", edges(out, 110..120) > edges(a, 110..120) * 0.9)
+        assertTrue("top not blurred", edges(out, 0..10) < edges(a, 0..10) * 0.1)
+    }
+
+    @Test
     fun `mirrored flips left and right`() {
         val m = photo.mirrored()
         assertEquals(photo[0, 5], m[299, 5])
