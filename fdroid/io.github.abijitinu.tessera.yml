@@ -22,7 +22,7 @@ Builds:
 
   - versionName: 1.1.0
     versionCode: 2
-    commit: v1.1.0
+    commit: 9a0f85d0de8dfe129b48045ffcfe36a871829e6a
     subdir: app
     gradle:
       - yes
