@@ -1,0 +1,18 @@
+Dotshot is a camera that sees in pixels. Point it at anything and watch it turn into pixel art, live, then take the shot.
+
+The pictures are real pixel art, not a blur filter. Each one is a small image, from 32 to 240 pixels across, with a limited palette, saved as a lossless PNG. Save it at its actual size to keep editing it in your favourite pixel editor, or enlarged with crisp, square pixels for sharing.
+
+<b>What you can do</b>
+<ul>
+<li>See the effect live in the viewfinder, so the photo looks exactly as previewed</li>
+<li>Scene palettes pick the best 8 or 16 colours for whatever you are looking at</li>
+<li>Choose from 8 fixed palettes, from a four-shade green handheld look to arcade brights, warm dusk tones and two-colour ink</li>
+<li>Pick grid dithering for a classic look, scatter dithering for smooth gradients, or none</li>
+<li>Choose the pixel count, a square, tall or wide shape, and the brightness</li>
+<li>Change any setting after the shot. Dotshot keeps the full photo until you are done</li>
+<li>Turn photos from your gallery into pixel art</li>
+<li>Use the volume keys as a shutter</li>
+</ul>
+
+<b>Private by design</b>
+Dotshot has no internet permission, no ads and no tracking. It only asks to use the camera. Pictures stay on your device unless you share them.

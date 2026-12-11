@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/make_icon.py -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M46.5,29.625h15v3.75h-15zM31.5,33.375h7.5v3.75h-7.5zM42.75,33.375h22.5v3.75h-22.5zM27.75,37.125h52.5v3.75h-52.5zM24,40.875h60v3.75h-60zM24,44.625h22.5v3.75h-22.5zM61.5,44.625h22.5v3.75h-22.5zM24,48.375h18.75v3.75h-18.75zM46.5,48.375h15v3.75h-15zM65.25,48.375h18.75v3.75h-18.75zM24,52.125h15v3.75h-15zM42.75,52.125h3.75v3.75h-3.75zM54,52.125h11.25v3.75h-11.25zM69,52.125h15v3.75h-15zM24,55.875h15v3.75h-15zM42.75,55.875h3.75v3.75h-3.75zM50.25,55.875h15v3.75h-15zM69,55.875h15v3.75h-15zM24,59.625h15v3.75h-15zM42.75,59.625h22.5v3.75h-22.5zM69,59.625h15v3.75h-15zM24,63.375h15v3.75h-15zM42.75,63.375h22.5v3.75h-22.5zM69,63.375h15v3.75h-15zM24,67.125h18.75v3.75h-18.75zM46.5,67.125h15v3.75h-15zM65.25,67.125h18.75v3.75h-18.75zM24,70.875h22.5v3.75h-22.5zM61.5,70.875h22.5v3.75h-22.5zM27.75,74.625h52.5v3.75h-52.5z" />
+</vector>

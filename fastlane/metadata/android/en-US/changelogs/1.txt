@@ -1,0 +1,1 @@
+First release: live pixel art camera with scene palettes, 8 fixed palettes, grid and scatter dithering, gallery import and lossless PNG export.

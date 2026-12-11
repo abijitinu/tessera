@@ -1,0 +1,26 @@
+Categories:
+  - Camera
+  - Graphics
+License: GPL-3.0-or-later
+AuthorName: abijitinu
+SourceCode: https://github.com/abijitinu/dotshot
+IssueTracker: https://github.com/abijitinu/dotshot/issues
+Changelog: https://github.com/abijitinu/dotshot/releases
+
+AutoName: Dotshot
+
+RepoType: git
+Repo: https://github.com/abijitinu/dotshot.git
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 1
+    commit: REPLACE_WITH_FULL_COMMIT_HASH_OF_TAG_v1.0.0
+    subdir: app
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.0.0
+CurrentVersionCode: 1

@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Dotshot</string>
+
+    <string name="tab_palette">Palette</string>
+    <string name="tab_size">Pixels</string>
+    <string name="tab_dither">Dither</string>
+    <string name="tab_shape">Shape</string>
+    <string name="tab_light">Light</string>
+
+    <string name="palette_scene16">Scene 16</string>
+    <string name="palette_scene8">Scene 8</string>
+    <string name="palette_pocket">Pocket</string>
+    <string name="palette_arcade">Arcade</string>
+    <string name="palette_homecomputer">Home PC</string>
+    <string name="palette_neon">Neon</string>
+    <string name="palette_dusk">Dusk</string>
+    <string name="palette_amber">Amber</string>
+    <string name="palette_gray">Gray</string>
+    <string name="palette_ink">Ink</string>
+
+    <string name="dither_none">Off</string>
+    <string name="dither_grid">Grid</string>
+    <string name="dither_diffuse">Scatter</string>
+
+    <string name="shape_square" translatable="false">1:1</string>
+    <string name="shape_tall" translatable="false">3:4</string>
+    <string name="shape_wide" translatable="false">4:3</string>
+
+    <string name="take_photo">Take photo</string>
+    <string name="open_photo">Open a photo</string>
+    <string name="switch_camera">Switch camera</string>
+    <string name="light_on">Turn light on</string>
+    <string name="light_off">Turn light off</string>
+    <string name="back_to_camera">Back to camera</string>
+    <string name="save">Save</string>
+    <string name="share">Share</string>
+    <string name="export_large">Large %1$d×%2$d</string>
+    <string name="export_actual">Actual %1$d×%2$d</string>
+    <string name="preview_live">Live pixel art preview</string>
+    <string name="preview_still">Your pixel art</string>
+
+    <string name="saved">Saved to Pictures/Dotshot</string>
+    <string name="save_failed">Couldn\'t save the picture. Check that your device has free space.</string>
+    <string name="share_failed">Couldn\'t share the picture. Check that your device has free space.</string>
+    <string name="open_failed">Couldn\'t open that photo. Try a different one.</string>
+    <string name="camera_failed">Couldn\'t start the camera. Close other camera apps and try again.</string>
+
+    <string name="permission_title">Point, shoot, pixels</string>
+    <string name="permission_body">Dotshot needs the camera to show your world as pixel art. Pictures never leave your device unless you share them.</string>
+    <string name="permission_allow">Allow camera</string>
+    <string name="permission_settings">Open settings</string>
+</resources>
