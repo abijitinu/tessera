@@ -58,7 +58,8 @@ jobs:
           if [ ! -x "$BT/apksigner" ]; then
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" > /dev/null
           fi
-          APK="dotshot-${TAG#v}.apk"
+          # A fixed name keeps https://github.com/abijitinu/dotshot/releases/latest/download/dotshot.apk working.
+          APK="dotshot.apk"
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYSTORE_PASSWORD \

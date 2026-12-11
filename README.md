@@ -2,6 +2,10 @@
 
 A camera for Android that turns everything you point it at into real pixel art, live.
 
+<a href="https://github.com/abijitinu/dotshot/releases/latest/download/dotshot.apk"><img src="https://img.shields.io/badge/Download-APK-FF6B5E?style=for-the-badge&logo=android&logoColor=white" alt="Download the APK" height="40"></a>
+
+Free, no ads, no tracking. Android 10 or newer.
+
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="240" alt="Live view with the four-shade Pocket palette"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="240" alt="A photo in the Dusk palette, ready to save">
 
 - **Live preview.** The viewfinder shows the finished picture, so what you see is what you get.
@@ -15,9 +19,12 @@ A camera for Android that turns everything you point it at into real pixel art, 
 
 ## Download
 
-Get the APK from the [latest release](https://github.com/abijitinu/dotshot/releases/latest) and
-open it on your phone. Dotshot needs Android 10 or newer. The first time, Android asks you to allow
-installs from your browser or file manager.
+1. On your phone, download [**dotshot.apk**](https://github.com/abijitinu/dotshot/releases/latest/download/dotshot.apk).
+2. Open the downloaded file and tap **Install**. The first time, Android asks you to allow installs
+   from your browser or file manager.
+
+No account or password is needed. Release notes for every version are on the
+[releases page](https://github.com/abijitinu/dotshot/releases).
 
 ## Building
 
