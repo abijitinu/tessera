@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package io.github.abijitinu.dotshot.ui
+package io.github.abijitinu.tessera.ui
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -39,48 +39,80 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import io.github.abijitinu.dotshot.R
-import io.github.abijitinu.dotshot.engine.Dither
-import io.github.abijitinu.dotshot.engine.GRID_SIZES
-import io.github.abijitinu.dotshot.engine.LIGHT_STEPS
-import io.github.abijitinu.dotshot.engine.Palette
-import io.github.abijitinu.dotshot.engine.Palettes
-import io.github.abijitinu.dotshot.engine.PixelSettings
-import io.github.abijitinu.dotshot.engine.Shape
+import io.github.abijitinu.tessera.AreaTool
+import io.github.abijitinu.tessera.CameraViewModel
+import io.github.abijitinu.tessera.R
+import io.github.abijitinu.tessera.Edit
+import io.github.abijitinu.tessera.engine.Settings
+import io.github.abijitinu.tessera.engine.Effect
+import io.github.abijitinu.tessera.engine.Finish
+import io.github.abijitinu.tessera.engine.Kind
+import io.github.abijitinu.tessera.toBitmap
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.IntSize
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.abijitinu.tessera.engine.Dither
+import io.github.abijitinu.tessera.engine.GRID_SIZES
+import io.github.abijitinu.tessera.engine.LIGHT_STEPS
+import io.github.abijitinu.tessera.engine.Palette
+import io.github.abijitinu.tessera.engine.Palettes
+import io.github.abijitinu.tessera.engine.Shape
 
 private enum class Tab(@param:StringRes val label: Int) {
     PALETTE(R.string.tab_palette),
     SIZE(R.string.tab_size),
     DITHER(R.string.tab_dither),
+    DETAIL(0),
+    STYLE(R.string.tab_style),
     SHAPE(R.string.tab_shape),
     LIGHT(R.string.tab_light),
+    AREA(R.string.tab_area),
 }
 
-/** One row of tabs, with the options for the chosen tab underneath. */
+/** The tabs that make sense for the current effect. The camera sets its shape from the top bar. */
+private fun tabsFor(settings: Settings, editing: Boolean): List<Tab> = buildList {
+    val effect = settings.effect
+    if (editing) add(Tab.AREA)
+    if (effect.kind == Kind.PIXEL) {
+        add(Tab.PALETTE)
+        add(Tab.SIZE)
+        if (effect.finish == Finish.SHARP) add(Tab.DITHER)
+    } else {
+        if (effect.details.isNotEmpty()) add(Tab.DETAIL)
+        if (effect.styles > 1 || effect.seeded) add(Tab.STYLE)
+    }
+    if (editing) add(Tab.SHAPE)
+    add(Tab.LIGHT)
+}
+
+/** One row of tabs, with the options for the chosen tab underneath. [edit] adds area painting. */
 @Composable
-fun SettingsTray(
-    settings: PixelSettings,
-    onChange: ((PixelSettings) -> PixelSettings) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var tab by rememberSaveable { mutableStateOf(Tab.PALETTE) }
+fun SettingsTray(model: CameraViewModel, settings: Settings, edit: Edit?, modifier: Modifier = Modifier) {
+    val onChange = model::updateSettings
+    var chosen by rememberSaveable { mutableStateOf<Tab?>(null) }
+    val tabs = tabsFor(settings, edit != null)
+    val tab = chosen?.takeIf { it in tabs } ?: tabs.first()
     Column(modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Row(Modifier.horizontalScroll(rememberScrollState()).selectableGroup()) {
-                Tab.entries.forEach { entry ->
+                tabs.forEach { entry ->
                     val selected = entry == tab
                     Column(
                         Modifier
-                            .selectable(selected, role = Role.Tab) { tab = entry }
-                            .height(48.dp)
-                            .padding(horizontal = 10.dp),
+                            .selectable(selected, role = Role.Tab) { chosen = entry }
+                            .height(44.dp)
+                            .padding(horizontal = 9.dp),
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
-                            stringResource(entry.label),
+                            stringResource(if (entry == Tab.DETAIL) settings.effect.detailLabel else entry.label),
                             style = MaterialTheme.typography.labelMedium,
                             color = if (selected) Cream else Muted,
+                            maxLines = 1,
                         )
                         Box(
                             Modifier.padding(top = 4.dp).size(width = 16.dp, height = 4.dp)
@@ -90,12 +122,26 @@ fun SettingsTray(
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(if (tab == Tab.PALETTE) 84.dp else 60.dp), contentAlignment = Alignment.Center) {
             when (tab) {
                 Tab.PALETTE -> PaletteRow(settings.paletteId) { id -> onChange { it.copy(paletteId = id) } }
                 Tab.SIZE -> Options(GRID_SIZES, settings.size, { it.toString() }) { v -> onChange { it.copy(size = v) } }
                 Tab.DITHER -> Options(Dither.entries, settings.dither, { stringResource(it.label) }) { v ->
                     onChange { it.copy(dither = v) }
+                }
+                Tab.DETAIL -> Options(settings.effect.details, settings.tuning.detail, { detailText(settings.effect, it) }) { v ->
+                    onChange { s -> s.tune { it.copy(detail = v) } }
+                }
+                Tab.STYLE -> Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        settings.effect.styleLabels.forEachIndexed { i, label ->
+                            Option(stringResource(label), settings.tuning.style == i, { onChange { s -> s.tune { it.copy(style = i) } } })
+                        }
+                    }
+                    if (settings.effect.seeded) ActionChip(stringResource(R.string.new_mix), model::newMix)
                 }
                 Tab.SHAPE -> Options(Shape.entries, settings.shape, { stringResource(it.label) }) { v ->
                     onChange { it.copy(shape = v) }
@@ -103,8 +149,84 @@ fun SettingsTray(
                 Tab.LIGHT -> Options(
                     (-LIGHT_STEPS..LIGHT_STEPS).toList(), settings.light, { if (it > 0) "+$it" else "$it" },
                 ) { v -> onChange { it.copy(light = v) } }
+                Tab.AREA -> if (edit != null) Row(
+                    Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Option(stringResource(R.string.area_whole), edit.area == null, { model.setAreaMode(false) })
+                        Option(stringResource(R.string.area_painted), edit.area != null, { model.setAreaMode(true) })
+                    }
+                    if (edit.area != null) {
+                        Box(Modifier.size(width = 8.dp, height = 48.dp))
+                        Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Option(stringResource(R.string.area_paint), edit.tool == AreaTool.PAINT, { model.setTool(AreaTool.PAINT) })
+                            Option(stringResource(R.string.area_erase), edit.tool == AreaTool.ERASE, { model.setTool(AreaTool.ERASE) })
+                        }
+                        ActionChip(stringResource(R.string.area_clear), model::clearArea)
+                    }
+                }
             }
         }
+    }
+}
+
+/** Every effect as a small sample picture with its name, like a camera's filter strip. */
+@Composable
+fun EffectStrip(model: CameraViewModel, selected: Effect, modifier: Modifier = Modifier) {
+    val thumbnails by model.thumbnails.collectAsStateWithLifecycle()
+    val start = Effect.entries.indexOf(selected)
+    val bitmaps = remember(thumbnails) { thumbnails.mapValues { it.value.toBitmap().asImageBitmap() } }
+    LazyRow(
+        modifier.fillMaxWidth().selectableGroup(),
+        state = rememberLazyListState(initialFirstVisibleItemIndex = maxOf(0, start - 1)),
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        items(Effect.entries, key = { it.name }) { effect ->
+            val isSelected = effect == selected
+            Column(
+                Modifier
+                    .selectable(isSelected, role = Role.RadioButton) { model.selectEffect(effect) }
+                    .padding(3.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.border(3.dp, if (isSelected) Coral else Color.Transparent).padding(4.dp)) {
+                    val image = bitmaps[effect]
+                    Canvas(Modifier.size(52.dp).background(Panel)) {
+                        if (image != null) {
+                            drawImage(
+                                image,
+                                dstSize = IntSize(size.width.toInt(), size.height.toInt()),
+                                filterQuality = FilterQuality.Low,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    stringResource(effect.label),
+                    Modifier.padding(top = 2.dp),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (isSelected) Cream else Muted,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+/** A button that looks like an option chip but does something instead of being chosen. */
+@Composable
+private fun ActionChip(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clickable(role = Role.Button, onClick = onClick)
+            .height(48.dp)
+            .border(2.dp, Panel)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = Cream, maxLines = 1)
     }
 }
 
@@ -139,7 +261,7 @@ private fun PaletteRow(selectedId: String, onPick: (String) -> Unit) {
     LazyRow(
         Modifier.fillMaxWidth().selectableGroup(),
         state = rememberLazyListState(initialFirstVisibleItemIndex = maxOf(0, start - 1)),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         items(Palettes.all, key = { it.id }) { palette ->
@@ -171,6 +293,8 @@ private fun Swatches(palette: Palette) {
     val colors = when (palette) {
         is Palette.Fixed -> palette.colors.map { Color(it) }
         is Palette.Scene -> List(palette.count) { Color.hsv(it * 360f / palette.count, 0.55f, 0.95f) }
+        is Palette.Natural -> if (palette.gray) List(6) { Color(1f - it / 6f, 1f - it / 6f, 1f - it / 6f) }
+        else List(8) { Color.hsv(it * 45f, 0.35f, 0.8f) }
     }
     val rows = if (colors.size > 4) 2 else 1
     val columns = (colors.size + rows - 1) / rows
@@ -258,6 +382,8 @@ private val Palette.label: Int
     get() = when (id) {
         "scene16" -> R.string.palette_scene16
         "scene8" -> R.string.palette_scene8
+        "natural" -> R.string.palette_natural
+        "mono" -> R.string.palette_mono
         "pocket" -> R.string.palette_pocket
         "arcade" -> R.string.palette_arcade
         "homecomputer" -> R.string.palette_homecomputer
@@ -276,9 +402,61 @@ private val Dither.label: Int
         Dither.DIFFUSE -> R.string.dither_diffuse
     }
 
-private val Shape.label: Int
+val Shape.label: Int
     get() = when (this) {
         Shape.SQUARE -> R.string.shape_square
         Shape.TALL -> R.string.shape_tall
         Shape.WIDE -> R.string.shape_wide
+    }
+
+private val Effect.label: Int
+    get() = when (this) {
+        Effect.PIXEL -> R.string.effect_pixel
+        Effect.MOSAIC -> R.string.effect_mosaic
+        Effect.FILM -> R.string.effect_film
+        Effect.PRINT -> R.string.effect_print
+        Effect.KALEIDO -> R.string.effect_kaleido
+        Effect.SHUFFLE -> R.string.effect_shuffle
+        Effect.FOLD -> R.string.effect_fold
+        Effect.FLUTED -> R.string.effect_fluted
+        Effect.STRETCH -> R.string.effect_stretch
+        Effect.HALFTONE -> R.string.effect_halftone
+        Effect.BITMAP -> R.string.effect_bitmap
+        Effect.ASCII -> R.string.effect_ascii
+        Effect.LOWPOLY -> R.string.effect_lowpoly
+        Effect.GLITCH -> R.string.effect_glitch
+        Effect.DUOTONE -> R.string.effect_duotone
+    }
+
+private val Effect.detailLabel: Int
+    get() = when (this) {
+        Effect.KALEIDO -> R.string.detail_tiles
+        Effect.SHUFFLE -> R.string.detail_slices
+        Effect.FLUTED -> R.string.detail_flutes
+        Effect.STRETCH -> R.string.detail_length
+        Effect.HALFTONE, Effect.BITMAP -> R.string.detail_dots
+        Effect.ASCII -> R.string.detail_columns
+        Effect.LOWPOLY -> R.string.detail_points
+        Effect.GLITCH -> R.string.detail_split
+        Effect.DUOTONE -> R.string.detail_offset
+        else -> R.string.tab_size
+    }
+
+private fun detailText(effect: Effect, value: Int) = if (effect == Effect.STRETCH) "$value%" else value.toString()
+
+/** Names for each [Effect.styles] index, in the order the engine numbers them. */
+private val Effect.styleLabels: List<Int>
+    get() = when (this) {
+        Effect.KALEIDO -> listOf(R.string.style_color, R.string.style_mono)
+        Effect.SHUFFLE -> listOf(R.string.style_columns, R.string.style_rows, R.string.style_both)
+        Effect.FOLD -> listOf(R.string.style_sides, R.string.style_top, R.string.style_both)
+        Effect.FLUTED -> listOf(R.string.style_vertical, R.string.style_horizontal)
+        Effect.STRETCH -> listOf(R.string.style_right, R.string.style_left, R.string.style_down, R.string.style_up)
+        Effect.HALFTONE -> listOf(R.string.style_ink, R.string.style_color, R.string.style_blue)
+        Effect.BITMAP -> listOf(R.string.style_blue, R.string.style_ink, R.string.style_green)
+        Effect.ASCII -> listOf(R.string.style_paper, R.string.style_terminal, R.string.style_color)
+        Effect.LOWPOLY -> listOf(R.string.style_solid, R.string.style_wire)
+        Effect.GLITCH -> listOf(R.string.style_mono, R.string.style_color)
+        Effect.DUOTONE -> listOf(R.string.style_sunset, R.string.style_3d, R.string.style_ocean)
+        else -> emptyList()
     }

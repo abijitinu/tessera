@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package io.github.abijitinu.dotshot.engine
+package io.github.abijitinu.tessera.engine
 
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -11,13 +11,15 @@ class PixelEngine {
     private var sceneId: String? = null
 
     @Synchronized
-    fun render(source: PixelBuffer, settings: PixelSettings, mirror: Boolean = false): PixelBuffer {
+    fun render(source: PixelBuffer, settings: Settings, mirror: Boolean = false): PixelBuffer {
         val small = shrink(source, settings.shape, settings.size, mirror)
         val palette = Palettes.byId(settings.paletteId)
         val shades = palette is Palette.Fixed && palette.byLightness
+        val gray = palette is Palette.Natural && palette.gray
         // Shade palettes set their own brightness range, so light is applied after that instead.
-        adjust(small.argb, if (shades) 0 else settings.light)
+        adjust(small.argb, if (shades || gray) 0 else settings.light)
         when (palette) {
+            is Palette.Natural -> if (gray) toGray(small, settings.light)
             is Palette.Scene -> {
                 val lab = toLab(small.argb)
                 matchColor(small, scenePalette(palette).update(lab, small.argb.size), settings.dither)
@@ -59,14 +61,23 @@ class PixelEngine {
                 (shortSide * shape.h.toFloat() / short).roundToInt()
         }
 
+        /** The middle part of [source] that a picture of [shape] uses. */
+        fun crop(source: PixelBuffer, shape: Shape, shortSide: Int): Crop {
+            val (gridW, gridH) = gridSize(shape, shortSide)
+            val scale = minOf(source.width.toFloat() / gridW, source.height.toFloat() / gridH)
+            return Crop(
+                (source.width - gridW * scale) / 2, (source.height - gridH * scale) / 2,
+                gridW * scale, gridH * scale,
+            )
+        }
+
         /** Crops the middle of [source] to [shape] and averages it down to one colour per pixel. */
         fun shrink(source: PixelBuffer, shape: Shape, shortSide: Int, mirror: Boolean): PixelBuffer {
             val (gridW, gridH) = gridSize(shape, shortSide)
-            val scale = minOf(source.width.toFloat() / gridW, source.height.toFloat() / gridH)
-            val left = (source.width - gridW * scale) / 2
-            val top = (source.height - gridH * scale) / 2
-            val xs = IntArray(gridW + 1) { (left + it * scale).toInt().coerceIn(0, source.width) }
-            val ys = IntArray(gridH + 1) { (top + it * scale).toInt().coerceIn(0, source.height) }
+            val crop = crop(source, shape, shortSide)
+            val scale = crop.width / gridW
+            val xs = IntArray(gridW + 1) { (crop.left + it * scale).toInt().coerceIn(0, source.width) }
+            val ys = IntArray(gridH + 1) { (crop.top + it * scale).toInt().coerceIn(0, source.height) }
             val out = IntArray(gridW * gridH)
             for (gy in 0 until gridH) {
                 val y0 = minOf(ys[gy], source.height - 1)
@@ -114,6 +125,36 @@ class PixelEngine {
                 OkLab.fromRgb(red(pixels[i]), green(pixels[i]), blue(pixels[i]), lab, i * 3)
             }
             return lab
+        }
+
+        private fun toGray(image: PixelBuffer, light: Int) {
+            val lightness = stretchedLightness(image.argb, light)
+            for (i in image.argb.indices) {
+                // Rounding can tint a gray by one step, so copy one channel to all three.
+                val v = green(OkLab.toArgb(lightness[i], 0f, 0f))
+                image.argb[i] = argb(v, v, v)
+            }
+        }
+
+        /**
+         * Each pixel's lightness from 0 to 1, stretched so the picture's own darkest and lightest
+         * parts reach the ends, then moved by the user's light setting.
+         */
+        private fun stretchedLightness(pixels: IntArray, light: Int): FloatArray {
+            val lightness = FloatArray(pixels.size)
+            val pixelLab = FloatArray(3)
+            for (i in pixels.indices) {
+                OkLab.fromRgb(red(pixels[i]), green(pixels[i]), blue(pixels[i]), pixelLab)
+                lightness[i] = pixelLab[0]
+            }
+            val sorted = lightness.sortedArray()
+            val low = sorted[sorted.size / 50]
+            val high = sorted[sorted.size - 1 - sorted.size / 50]
+            val span = maxOf(high - low, MIN_SPAN)
+            val start = ((low + high - span) / 2).coerceIn(0f, 1f - span)
+            val lift = light * SHADE_LIGHT_STEP
+            for (i in lightness.indices) lightness[i] = ((lightness[i] - start) / span + lift).coerceIn(0f, 1f)
+            return lightness
         }
 
         private fun matchColor(image: PixelBuffer, palette: IntArray, dither: Dither) {
@@ -188,26 +229,13 @@ class PixelEngine {
                 return if (part > threshold(x, y) + 0.5f) low + 1 else low
             }
 
-            val lightness = FloatArray(pixels.size)
-            val pixelLab = FloatArray(3)
-            for (i in pixels.indices) {
-                OkLab.fromRgb(red(pixels[i]), green(pixels[i]), blue(pixels[i]), pixelLab)
-                lightness[i] = pixelLab[0]
-            }
             // Stretch the picture's own brightness range over every shade, so none go unused.
-            val sorted = lightness.sortedArray()
-            val low = sorted[sorted.size / 50]
-            val high = sorted[sorted.size - 1 - sorted.size / 50]
-            val span = maxOf(high - low, MIN_SPAN)
-            val start = ((low + high - span) / 2).coerceIn(0f, 1f - span)
-            val lift = light * SHADE_LIGHT_STEP
-
+            val stretched = stretchedLightness(pixels, light)
             val error = if (dither == Dither.DIFFUSE) Diffusion(w, channels = 1) else null
             for (y in 0 until image.height) {
                 for (x in 0 until w) {
                     val i = y * w + x
-                    val stretched = ((lightness[i] - start) / span + lift).coerceIn(0f, 1f)
-                    var v = darkest + stretched * range
+                    var v = darkest + stretched[i] * range
                     if (error != null) v = (v + error.at(x, 0)).coerceIn(darkest, levels.last())
                     val match = if (dither == Dither.GRID) ordered(v, x, y) else nearest(v)
                     error?.spread(x, 0, v - levels[match])

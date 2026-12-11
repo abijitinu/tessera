@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Draws the Dotshot icon from the grid below. Run from the project root after changing it."""
+"""Draws the Tessera icon from the grid below. Run from the project root after changing it."""
 import pathlib, struct, zlib
 
 COLORS = {"c": "F4EBD0", "r": "FF6B5E", "o": "FFB27A", "n": "14121F", "p": "7A5CC2", "y": "FFD966", "l": "C9BEA0"}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package io.github.abijitinu.dotshot.engine
+package io.github.abijitinu.tessera.engine
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -21,13 +21,14 @@ class PixelEngineTest {
         val source = gradient()
         for (palette in Palettes.all) for (dither in Dither.entries) for (shape in Shape.entries) {
             for (size in GRID_SIZES) {
-                val out = engine.render(source, PixelSettings(palette.id, size, dither, shape))
+                val out = engine.render(source, Settings(Effect.PIXEL, palette.id, size, dither, shape))
                 val label = "${palette.id} $dither $shape $size"
                 assertEquals(label, PixelEngine.gridSize(shape, size), out.width to out.height)
                 val used = out.argb.toSet()
                 when (palette) {
                     is Palette.Fixed -> assertTrue(label, palette.colors.toSet().containsAll(used))
                     is Palette.Scene -> assertTrue("$label used ${used.size}", used.size <= palette.count)
+                    is Palette.Natural -> if (palette.gray) assertTrue(label, used.all { red(it) == green(it) && green(it) == blue(it) })
                 }
             }
         }
@@ -36,7 +37,7 @@ class PixelEngineTest {
     @Test
     fun `sources smaller than the grid still work`() {
         for (w in 1..5) for (h in 1..5) {
-            val out = PixelEngine().render(image(w, h) { _, _ -> white }, PixelSettings("ink", 240))
+            val out = PixelEngine().render(image(w, h) { _, _ -> white }, Settings(Effect.PIXEL, "ink", 240))
             assertEquals(240 * 320, out.argb.size)
         }
     }
@@ -63,7 +64,7 @@ class PixelEngineTest {
     fun `black and white map to the ends of a lightness palette`() {
         val pocket = Palettes.byId("pocket") as Palette.Fixed
         for (dither in Dither.entries) {
-            val settings = PixelSettings("pocket", 32, dither, Shape.SQUARE)
+            val settings = Settings(Effect.PIXEL, "pocket", 32, dither, Shape.SQUARE)
             val dark = PixelEngine().render(image(64, 64) { _, _ -> black }, settings)
             val light = PixelEngine().render(image(64, 64) { _, _ -> white }, settings)
             assertTrue("$dither", dark.argb.all { it == pocket.colors.first() })
@@ -75,7 +76,7 @@ class PixelEngineTest {
     fun `dithering mixes both inks for a mid tone and plain matching does not`() {
         val gray = image(64, 64) { _, _ -> argb(110, 110, 110) }
         fun inks(dither: Dither) =
-            PixelEngine().render(gray, PixelSettings("ink", 64, dither, Shape.SQUARE)).argb.toSet().size
+            PixelEngine().render(gray, Settings(Effect.PIXEL, "ink", 64, dither, Shape.SQUARE)).argb.toSet().size
         assertEquals(1, inks(Dither.NONE))
         assertEquals(2, inks(Dither.GRID))
         assertEquals(2, inks(Dither.DIFFUSE))
@@ -84,7 +85,7 @@ class PixelEngineTest {
     @Test
     fun `light setting brightens the picture`() {
         fun average(light: Int) = PixelEngine()
-            .render(gradient(), PixelSettings("gray", 64, Dither.GRID, Shape.SQUARE, light))
+            .render(gradient(), Settings(Effect.PIXEL, "gray", 64, Dither.GRID, Shape.SQUARE, light))
             .argb.map { red(it) }.average()
         assertTrue(average(-LIGHT_STEPS) < average(0))
         assertTrue(average(0) < average(LIGHT_STEPS))
@@ -95,7 +96,7 @@ class PixelEngineTest {
         // A dull beige room: everything sits in a narrow band of brightness.
         val source = image(320, 320) { x, y -> val v = 110 + (x + y) * 90 / 640; argb(v, v - 10, v - 30) }
         for (dither in Dither.entries) {
-            val out = PixelEngine().render(source, PixelSettings("pocket", 64, dither, Shape.SQUARE))
+            val out = PixelEngine().render(source, Settings(Effect.PIXEL, "pocket", 64, dither, Shape.SQUARE))
             assertEquals("$dither", 4, out.argb.toSet().size)
         }
     }
@@ -105,14 +106,14 @@ class PixelEngineTest {
         val source = image(320, 320) { x, y ->
             if (x in 150 until 180 && y in 150 until 180) argb(230, 20, 20) else argb(90, 110, 130)
         }
-        val out = PixelEngine().render(source, PixelSettings("scene8", 64, Dither.NONE, Shape.SQUARE))
+        val out = PixelEngine().render(source, Settings(Effect.PIXEL, "scene8", 64, Dither.NONE, Shape.SQUARE))
         assertTrue(out.argb.any { red(it) > 180 && green(it) < 80 })
     }
 
     @Test
     fun `scene palette is steady on an unchanging view`() {
         val engine = PixelEngine()
-        val settings = PixelSettings("scene16", 96, Dither.NONE)
+        val settings = Settings(Effect.PIXEL, "scene16", 96, Dither.NONE)
         repeat(40) { engine.render(gradient(), settings) }
         val a = engine.render(gradient(), settings).argb
         val b = engine.render(gradient(), settings).argb

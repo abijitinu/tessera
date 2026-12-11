@@ -1,19 +1,19 @@
-# Getting Dotshot into F-Droid
+# Getting Tessera into F-Droid
 
-`io.github.abijitinu.dotshot.yml` here is the build recipe F-Droid needs. It goes into F-Droid's
+`io.github.abijitinu.tessera.yml` here is the build recipe F-Droid needs. It goes into F-Droid's
 own repository, not this one.
 
 ## 1. Publish the source
 
-Done: the source is at <https://github.com/abijitinu/dotshot>, release 1.0.0 is tagged
+Done: the source is at <https://github.com/abijitinu/tessera>, release 1.0.0 is tagged
 `v1.0.0`, and the recipe already has that tag's full commit hash.
 
 ## 2. Submit the recipe
 
 1. Sign in to GitLab and fork <https://gitlab.com/fdroid/fdroiddata>.
-2. In your fork, make a branch named `io.github.abijitinu.dotshot`.
-3. Add the recipe as `metadata/io.github.abijitinu.dotshot.yml`.
-4. Commit it as `New app: Dotshot` and push. Your fork's CI pipeline builds the app with
+2. In your fork, make a branch named `io.github.abijitinu.tessera`.
+3. Add the recipe as `metadata/io.github.abijitinu.tessera.yml`.
+4. Commit it as `New app: Tessera` and push. Your fork's CI pipeline builds the app with
    F-Droid's own tools. Fix anything it reports before going on.
 5. Open a merge request against `fdroiddata`'s `master` and fill in its checklist.
 

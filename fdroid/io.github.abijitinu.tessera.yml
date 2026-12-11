@@ -3,14 +3,14 @@ Categories:
   - Graphics
 License: GPL-3.0-or-later
 AuthorName: abijitinu
-SourceCode: https://github.com/abijitinu/dotshot
-IssueTracker: https://github.com/abijitinu/dotshot/issues
-Changelog: https://github.com/abijitinu/dotshot/tree/main/fastlane/metadata/android/en-US/changelogs
+SourceCode: https://github.com/abijitinu/tessera
+IssueTracker: https://github.com/abijitinu/tessera/issues
+Changelog: https://github.com/abijitinu/tessera/tree/main/fastlane/metadata/android/en-US/changelogs
 
-AutoName: Dotshot
+AutoName: Tessera
 
 RepoType: git
-Repo: https://github.com/abijitinu/dotshot.git
+Repo: https://github.com/abijitinu/tessera.git
 
 Builds:
   - versionName: 1.0.0

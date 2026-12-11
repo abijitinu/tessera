@@ -1,1 +1,1 @@
-A camera that turns everything you point it at into real pixel art
+A camera that remixes your world live: pixel art, mosaics, film, ASCII

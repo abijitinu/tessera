@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package io.github.abijitinu.dotshot.engine
+package io.github.abijitinu.tessera.engine
 
 import kotlin.math.cbrt
 import kotlin.math.pow

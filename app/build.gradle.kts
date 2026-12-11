@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "io.github.abijitinu.dotshot"
+    namespace = "io.github.abijitinu.tessera"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "io.github.abijitinu.dotshot"
+        applicationId = "io.github.abijitinu.tessera"
         minSdk = 29
         targetSdk = 36
         versionCode = 1

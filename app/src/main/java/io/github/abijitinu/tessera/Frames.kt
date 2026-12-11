@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package io.github.abijitinu.dotshot
+package io.github.abijitinu.tessera
 
 import android.content.ContentResolver
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.camera.core.ImageProxy
-import io.github.abijitinu.dotshot.engine.PixelBuffer
+import io.github.abijitinu.tessera.engine.PixelBuffer
 import java.nio.ByteOrder
 
 /** Reads RGBA camera frames, reusing one buffer. The result is only valid until the next call. */

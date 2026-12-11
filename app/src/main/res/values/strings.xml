@@ -1,15 +1,91 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">Dotshot</string>
+    <string name="app_name" translatable="false">Tessera</string>
 
     <string name="tab_palette">Palette</string>
     <string name="tab_size">Pixels</string>
     <string name="tab_dither">Dither</string>
     <string name="tab_shape">Shape</string>
     <string name="tab_light">Light</string>
+    <string name="tab_style">Style</string>
+    <string name="tab_area">Area</string>
+
+    <string name="effect_pixel">Pixel</string>
+    <string name="effect_mosaic">Mosaic</string>
+    <string name="effect_film">Film</string>
+    <string name="effect_print">Print</string>
+    <string name="effect_kaleido">Kaleido</string>
+    <string name="effect_shuffle">Shuffle</string>
+    <string name="effect_fold">Fold</string>
+    <string name="effect_fluted">Fluted</string>
+    <string name="effect_stretch">Stretch</string>
+    <string name="effect_halftone">Halftone</string>
+    <string name="effect_bitmap">Bitmap</string>
+    <string name="effect_ascii">ASCII</string>
+    <string name="effect_lowpoly">Low poly</string>
+    <string name="effect_glitch">Glitch</string>
+    <string name="effect_duotone">Duotone</string>
+
+    <string name="detail_tiles">Tiles</string>
+    <string name="detail_slices">Slices</string>
+    <string name="detail_flutes">Flutes</string>
+    <string name="detail_length">Length</string>
+    <string name="detail_dots">Dot size</string>
+    <string name="detail_columns">Columns</string>
+    <string name="detail_points">Points</string>
+    <string name="detail_split">Split</string>
+    <string name="detail_offset">Offset</string>
+
+    <string name="style_color">Colour</string>
+    <string name="style_mono">Mono</string>
+    <string name="style_columns">Columns</string>
+    <string name="style_rows">Rows</string>
+    <string name="style_both">Both</string>
+    <string name="style_sides">Sides</string>
+    <string name="style_top">Top</string>
+    <string name="style_vertical">Upright</string>
+    <string name="style_horizontal">Flat</string>
+    <string name="style_right">Right</string>
+    <string name="style_left">Left</string>
+    <string name="style_down">Down</string>
+    <string name="style_up">Up</string>
+    <string name="style_ink">Ink</string>
+    <string name="style_blue">Blue</string>
+    <string name="style_green">Green</string>
+    <string name="style_paper">Paper</string>
+    <string name="style_terminal">Terminal</string>
+    <string name="style_solid">Solid</string>
+    <string name="style_wire">Wire</string>
+    <string name="style_sunset">Sunset</string>
+    <string name="style_3d">3D</string>
+    <string name="style_ocean">Ocean</string>
+    <string name="new_mix">New mix</string>
+    <string name="more_settings">More settings</string>
+    <string name="change_shape">Change shape, now %1$s</string>
+    <string name="open_gallery">Your pictures</string>
+    <string name="edit">Edit</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="done">Done</string>
+    <string name="close">Close</string>
+    <string name="picture_count">%1$d of %2$d</string>
+    <string name="delete_title">Delete this picture?</string>
+    <string name="delete_body">It will be removed from your phone.</string>
+    <string name="delete_failed">Couldn\'t delete the picture.</string>
+    <string name="edit_failed">Couldn\'t open the picture for editing.</string>
+    <string name="edit_unavailable">This picture can only be shared. Its original photo wasn\'t kept.</string>
+
+    <string name="area_whole">Whole</string>
+    <string name="area_painted">Painted</string>
+    <string name="area_paint">Paint</string>
+    <string name="area_erase">Erase</string>
+    <string name="area_clear">Clear</string>
+    <string name="area_hint">Paint over the parts you want the effect on</string>
 
     <string name="palette_scene16">Scene 16</string>
     <string name="palette_scene8">Scene 8</string>
+    <string name="palette_natural">Natural</string>
+    <string name="palette_mono">Mono</string>
     <string name="palette_pocket">Pocket</string>
     <string name="palette_arcade">Arcade</string>
     <string name="palette_homecomputer">Home PC</string>
@@ -32,22 +108,16 @@
     <string name="switch_camera">Switch camera</string>
     <string name="light_on">Turn light on</string>
     <string name="light_off">Turn light off</string>
-    <string name="back_to_camera">Back to camera</string>
-    <string name="save">Save</string>
     <string name="share">Share</string>
-    <string name="export_large">Large %1$d×%2$d</string>
-    <string name="export_actual">Actual %1$d×%2$d</string>
-    <string name="preview_live">Live pixel art preview</string>
-    <string name="preview_still">Your pixel art</string>
+    <string name="preview_live">Live preview</string>
+    <string name="preview_still">Picture being edited</string>
 
-    <string name="saved">Saved to Pictures/Dotshot</string>
     <string name="save_failed">Couldn\'t save the picture. Check that your device has free space.</string>
-    <string name="share_failed">Couldn\'t share the picture. Check that your device has free space.</string>
     <string name="open_failed">Couldn\'t open that photo. Try a different one.</string>
     <string name="camera_failed">Couldn\'t start the camera. Close other camera apps and try again.</string>
 
-    <string name="permission_title">Point, shoot, pixels</string>
-    <string name="permission_body">Dotshot needs the camera to show your world as pixel art. Pictures never leave your device unless you share them.</string>
+    <string name="permission_title">Point, shoot, remix</string>
+    <string name="permission_body">Tessera needs the camera to turn your world into pixel art, mosaics and patterns. Pictures never leave your device unless you share them.</string>
     <string name="permission_allow">Allow camera</string>
     <string name="permission_settings">Open settings</string>
 </resources>

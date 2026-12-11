@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package io.github.abijitinu.dotshot.ui
+package io.github.abijitinu.tessera.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
@@ -20,7 +20,7 @@ val Coral = Color(0xFFFF6B5E)
 private val mono = TextStyle(fontFamily = FontFamily.Monospace, color = Cream)
 
 @Composable
-fun DotshotTheme(content: @Composable () -> Unit) = MaterialTheme(
+fun TesseraTheme(content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = darkColorScheme(
         primary = Coral, onPrimary = Night,
         background = Night, onBackground = Cream,

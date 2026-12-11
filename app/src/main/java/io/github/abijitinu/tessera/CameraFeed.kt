@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package io.github.abijitinu.dotshot
+package io.github.abijitinu.tessera
 
 import android.util.Log
 import android.util.Size
@@ -62,7 +62,7 @@ fun CameraFeed(model: CameraViewModel, front: Boolean, onCamera: (Camera?) -> Un
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w("Dotshot", "Camera didn't start", e)
+            Log.w("Tessera", "Camera didn't start", e)
             model.report(R.string.camera_failed)
         } finally {
             analysis.clearAnalyzer()

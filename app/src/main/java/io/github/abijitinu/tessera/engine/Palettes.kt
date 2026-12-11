@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-package io.github.abijitinu.dotshot.engine
+package io.github.abijitinu.tessera.engine
 
 sealed interface Palette {
     val id: String
 
     /** Picks its colours from whatever the camera is looking at. */
     class Scene(override val id: String, val count: Int) : Palette
+
+    /** No palette: every pixel keeps its own colour, or its own shade of gray. */
+    class Natural(override val id: String, val gray: Boolean) : Palette
 
     /**
      * A fixed list of colours. With [byLightness] a pixel is matched on brightness alone, which is
@@ -24,6 +27,8 @@ object Palettes {
     val all: List<Palette> = listOf(
         Palette.Scene("scene16", 16),
         Palette.Scene("scene8", 8),
+        Palette.Natural("natural", gray = false),
+        Palette.Natural("mono", gray = true),
         Palette.Fixed("pocket", true, 0x0F380F, 0x306230, 0x8BAC0F, 0x9BBC0F),
         Palette.Fixed(
             "arcade", false,

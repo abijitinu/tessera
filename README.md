@@ -1,30 +1,37 @@
-# Dotshot
+# Tessera
 
-A camera for Android that turns everything you point it at into real pixel art, live.
+A camera for Android that remixes everything you point it at, live: pixel art, mosaics, film grain,
+kaleidoscopes, glass, halftone, ASCII and more. The Android sibling of the Tessera web app.
 
-<a href="https://github.com/abijitinu/dotshot/releases/latest/download/dotshot.apk"><img src="https://img.shields.io/badge/Download-APK-FF6B5E?style=for-the-badge&logo=android&logoColor=white" alt="Download the APK" height="40"></a>
+<a href="https://github.com/abijitinu/tessera/releases/latest/download/tessera.apk"><img src="https://img.shields.io/badge/Download-APK-FF6B5E?style=for-the-badge&logo=android&logoColor=white" alt="Download the APK" height="40"></a>
 
 Free, no ads, no tracking. Android 10 or newer.
 
-<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="240" alt="Live view with the four-shade Pocket palette"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="240" alt="A photo in the Dusk palette, ready to save">
+<img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Live kaleidoscope view"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="A mosaic painted over part of a photo"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Live halftone view">
 
-- **Live preview.** The viewfinder shows the finished picture, so what you see is what you get.
-- **Real pixel art.** Pictures are 32 to 240 pixels across with a limited palette, saved as lossless PNG at actual size or enlarged with square pixels.
-- **Scene palettes.** Picks the best 8 or 16 colours for whatever the camera sees, and keeps them steady from frame to frame.
-- **Eight fixed palettes**, including four-shade handheld green, arcade and home computer colours, neon, dusk, amber, gray and two-colour ink.
-- **Dithering**: ordered grid, Floyd-Steinberg scatter, or none.
-- **Change anything after the shot.** The full photo is kept until you leave it.
+- **15 effects, live in the viewfinder.** Pixel, Mosaic, Film, Print, Kaleido, Shuffle, Fold,
+  Fluted glass, Stretch, Halftone, Bitmap, ASCII, Low poly, Glitch and Duotone, each with its own
+  detail and style settings.
+- **Shoot and it's saved.** Every shot goes straight to Pictures/Tessera as a lossless PNG.
+- **Your pictures, one tap away.** The thumbnail next to the shutter opens them. Swipe through,
+  share, edit or delete.
+- **Paint where the effect goes.** In the editor, paint over part of a photo with your finger and
+  only that part gets the effect, such as pixelating just the flowers in a vase.
+- **Edit any time.** Tessera keeps each shot's original photo, so you can change the effect later.
+- **Pixel art tools**: scene palettes that pick the best 8 or 16 colours, 10 fixed palettes, grid or
+  scatter dithering, and 32 to 240 pixels across.
+- **Portrait and landscape**, square, 3:4 and 4:3 shapes, front and back cameras, volume-key shutter.
 - **Gallery photos** work too, through the system photo picker, with no storage permission.
 - **Private.** The only device permission is the camera. No internet, ads or tracking.
 
 ## Download
 
-1. On your phone, download [**dotshot.apk**](https://github.com/abijitinu/dotshot/releases/latest/download/dotshot.apk).
+1. On your phone, download [**tessera.apk**](https://github.com/abijitinu/tessera/releases/latest/download/tessera.apk).
 2. Open the downloaded file and tap **Install**. The first time, Android asks you to allow installs
    from your browser or file manager.
 
 No account or password is needed. Release notes for every version are on the
-[releases page](https://github.com/abijitinu/dotshot/releases).
+[releases page](https://github.com/abijitinu/tessera/releases).
 
 ## Building
 
@@ -46,7 +53,7 @@ Raise `versionCode` and `versionName` in `app/build.gradle.kts`, add a changelog
 `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, then push a matching tag:
 
 ```bash
-git tag -a v1.1.0 -m "Dotshot 1.1.0" && git push origin v1.1.0
+git tag -a v1.1.0 -m "Tessera 1.1.0" && git push origin v1.1.0
 ```
 
 The [release workflow](.github/workflows/release.yml) tests, builds and signs the APK and attaches
@@ -54,17 +61,21 @@ it to a GitHub release.
 
 ## How it works
 
-Everything is in [`engine/`](app/src/main/java/io/github/abijitinu/dotshot/engine), plain Kotlin with no Android code:
+Everything is in [`engine/`](app/src/main/java/io/github/abijitinu/tessera/engine), plain Kotlin with no Android code
+apart from drawing text for ASCII:
 
-1. The middle of the frame is cropped to the chosen shape and averaged down to one colour per pixel.
-2. Contrast and saturation are lifted a little, since averaging dulls colours.
-3. Each pixel is matched to the palette in OKLab, a colour space where distance matches what the eye sees. Single-hue palettes match on brightness alone, after stretching the picture's brightness over every shade.
-4. Scene palettes come from k-means clustering, which starts from the previous frame's answer to keep the live view from flickering.
-
-The camera feed is used directly as the picture: pixel art needs so little detail that a separate full-resolution capture would add delay for nothing.
+- **Pixel effects** crop and average the picture down to one colour per pixel, then match each pixel
+  to a palette in OKLab, a colour space where distance matches what the eye sees. Scene palettes come
+  from k-means clustering that starts from the previous frame's answer, so the live view doesn't
+  flicker. Film and Print then soften the blocks and add grain or ink-on-paper texture.
+- **Tessera effects** are ported from the web app: tiles that are moved, flipped and turned for
+  Kaleido, Shuffle and Fold; lens-like strips for Fluted glass; Bowyer–Watson triangulation for Low
+  poly; Atkinson dithering for Bitmap; and so on.
+- **Painted areas** are stored as a fine mask in fractions of the picture, so they fit any size.
+  Pixel effects snap the area to whole blocks.
 
 The icon is drawn from a text grid in [`tools/make_icon.py`](tools/make_icon.py).
 
 ## License
 
-Dotshot is free software under the [GNU General Public License v3.0 or later](LICENSE).
+Tessera is free software under the [GNU General Public License v3.0 or later](LICENSE).

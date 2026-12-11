@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Dotshot"
+rootProject.name = "Tessera"
 include(":app")

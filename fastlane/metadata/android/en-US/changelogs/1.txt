@@ -1,1 +1,1 @@
-First release: live pixel art camera with scene palettes, 8 fixed palettes, grid and scatter dithering, gallery import and lossless PNG export.
+First release: a live effects camera with 15 effects (pixel art, mosaic, film, print, kaleidoscope, shuffle, fold, fluted glass, stretch, halftone, bitmap, ASCII, low poly, glitch, duotone), automatic saving, a built-in picture viewer, editing with painted areas, and portrait and landscape layouts.

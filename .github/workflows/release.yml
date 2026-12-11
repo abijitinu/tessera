@@ -58,8 +58,8 @@ jobs:
           if [ ! -x "$BT/apksigner" ]; then
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.0.0" > /dev/null
           fi
-          # A fixed name keeps https://github.com/abijitinu/dotshot/releases/latest/download/dotshot.apk working.
-          APK="dotshot.apk"
+          # A fixed name keeps https://github.com/abijitinu/tessera/releases/latest/download/tessera.apk working.
+          APK="tessera.apk"
           echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
           "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.jks" --ks-pass env:KEYSTORE_PASSWORD \
@@ -84,5 +84,5 @@ jobs:
             gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
           else
             gh release create "$TAG" "$APK" "$APK.sha256" --verify-tag \
-              --title "Dotshot ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
+              --title "Tessera ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
           fi
