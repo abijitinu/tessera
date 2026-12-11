@@ -5,7 +5,7 @@ License: GPL-3.0-or-later
 AuthorName: abijitinu
 SourceCode: https://github.com/abijitinu/dotshot
 IssueTracker: https://github.com/abijitinu/dotshot/issues
-Changelog: https://github.com/abijitinu/dotshot/releases
+Changelog: https://github.com/abijitinu/dotshot/tree/main/fastlane/metadata/android/en-US/changelogs
 
 AutoName: Dotshot
 
@@ -15,7 +15,7 @@ Repo: https://github.com/abijitinu/dotshot.git
 Builds:
   - versionName: 1.0.0
     versionCode: 1
-    commit: REPLACE_WITH_FULL_COMMIT_HASH_OF_TAG_v1.0.0
+    commit: 26e9c0190e929f20680c65e432625e2d4380e389
     subdir: app
     gradle:
       - yes

@@ -5,16 +5,8 @@ own repository, not this one.
 
 ## 1. Publish the source
 
-1. Create a public repository at `github.com/abijitinu/dotshot` and push this folder to it.
-2. Tag the release and push the tag:
-
-   ```bash
-   git tag -a v1.0.0 -m "Dotshot 1.0.0"
-   git push origin v1.0.0
-   ```
-
-3. Copy the full commit hash, which `git rev-parse v1.0.0^{commit}` prints, into the `commit:`
-   line of the recipe.
+Done: the source is at <https://github.com/abijitinu/dotshot>, release 1.0.0 is tagged
+`v1.0.0`, and the recipe already has that tag's full commit hash.
 
 ## 2. Submit the recipe
 
