@@ -196,6 +196,19 @@ private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -
             Box(modifier) {
                 Picture(model, editing = false, painting = false, hint = false, modifier = Modifier.fillMaxSize())
                 if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
+                if (state.camera.effect == Effect.CROWD) {
+                    Text(
+                        if (state.crowdFrames != null) {
+                            stringResource(R.string.crowd_recording, state.crowdFrames)
+                        } else {
+                            stringResource(R.string.crowd_ready)
+                        },
+                        Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Night.copy(alpha = 0.85f))
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (state.crowdFrames != null) Coral else Cream,
+                    )
+                }
                 if (state.camera.effect == Effect.DOUBLE) {
                     Row(
                         Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Night.copy(alpha = 0.85f))
@@ -238,9 +251,9 @@ private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) { GalleryButton(model, state) }
-                Shutter(model::capture)
+                Shutter(model::capture, recording = state.crowdFrames != null)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                    IconButton(PixelIcon.FLIP, R.string.switch_camera, model::switchCamera)
+                    if (state.crowdFrames == null) IconButton(PixelIcon.FLIP, R.string.switch_camera, model::switchCamera)
                 }
             }
         },

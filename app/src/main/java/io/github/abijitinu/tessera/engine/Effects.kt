@@ -28,6 +28,8 @@ internal object TesseraEffects {
         val t = s.tuning
         return when (s.effect) {
             Effect.DOUBLE -> double(work, second, t.detail, t.style)
+            // The camera builds a crowd from a burst; on a single photo there is nothing to add.
+            Effect.CROWD -> work.copy()
             Effect.TILTSHIFT -> tiltShift(work, t.detail, t.style)
             Effect.KALEIDO -> kaleido(work, t.detail, mono = t.style == 1)
             Effect.SHUFFLE -> shuffle(work, t.detail, t.style, s.seed)

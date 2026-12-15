@@ -5,12 +5,14 @@ import android.app.Application
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.camera.core.ImageProxy
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.abijitinu.tessera.engine.AreaMask
+import io.github.abijitinu.tessera.engine.CrowdBuilder
 import io.github.abijitinu.tessera.engine.Effect
 import io.github.abijitinu.tessera.engine.Layers
 import io.github.abijitinu.tessera.engine.PixelBuffer
@@ -61,6 +63,8 @@ data class UiState(
     val saving: Int = 0,
     /** Double's first shot is taken and the camera waits for the second. */
     val awaitingSecond: Boolean = false,
+    /** While a Crowd burst runs: how many moments it has gathered. */
+    val crowdFrames: Int? = null,
     /** Counts shutter presses, so the screen can flash for each. */
     val shutterCount: Int = 0,
     val busy: Boolean = false,
@@ -113,6 +117,17 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private var renderJob: Job? = null
     private var frameCount = 0L
 
+    /** A Crowd burst being gathered from the camera. */
+    private class Burst(val settings: Settings, val front: Boolean, val millis: Long) {
+        val started = SystemClock.elapsedRealtime()
+        val every = millis / CrowdBuilder.MAX_FRAMES
+        var lastAdded = 0L
+        var builder: CrowdBuilder? = null
+        var skipped = 0
+    }
+
+    @Volatile private var burst: Burst? = null
+
     /** The newest camera frame and whether it came from the front camera. */
     @Volatile private var latestFrame: Pair<PixelBuffer, Boolean>? = null
 
@@ -137,6 +152,10 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         // A copy, because the reader reuses its memory and the shutter may keep this frame.
         val frame = reader.read(image).copy()
         latestFrame = frame to now.frontCamera
+        burst?.let {
+            gather(it, frame)
+            return@use
+        }
         val first = firstExposure
         val double = now.camera.effect == Effect.DOUBLE
         // Before Double's first shot, show the camera as it is: an even mix of a frame with itself.
@@ -153,10 +172,66 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.screen == Screen.CAMERA) _picture.value = art
     }
 
+    /** Adds a moment to a running burst, now and then, and shows the crowd so far. Camera thread. */
+    private fun gather(run: Burst, frame: PixelBuffer) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - run.lastAdded >= run.every) {
+            run.lastAdded = now
+            val seen = if (run.front) frame.mirrored() else frame
+            val builder = run.builder ?: CrowdBuilder.sizeFor(run.settings.shape, seen.width, seen.height)
+                .let { (w, h) -> CrowdBuilder(w, h) }.also { run.builder = it }
+            val added = synchronized(builder) {
+                if (burst !== run) return
+                builder.add(CrowdBuilder.prepare(seen, run.settings.shape, builder.width, builder.height))
+            }
+            if (added) {
+                _state.update { it.copy(crowdFrames = builder.count) }
+                val preview = synchronized(builder) { builder.preview(ghosts = run.settings.tuning.style == 1) }
+                if (burst === run && _state.value.screen == Screen.CAMERA) _picture.value = Rendered(preview, crisp = false)
+            } else {
+                run.skipped++
+            }
+        }
+        if (now - run.started >= run.millis || run.builder?.full == true) finishBurst()
+    }
+
+    /** Ends a running burst and saves the crowd it gathered. */
+    private fun finishBurst() {
+        val run = burst ?: return
+        burst = null
+        _state.update { it.copy(crowdFrames = null) }
+        val builder = run.builder
+        if (builder == null || builder.count < 2) {
+            report(R.string.crowd_too_shaky)
+            return
+        }
+        if (run.skipped > builder.count / 2) report(R.string.crowd_shaky)
+        _state.update { it.copy(shutterCount = it.shutterCount + 1) }
+        viewModelScope.launch {
+            _state.update { it.copy(saving = it.saving + 1) }
+            try {
+                val crowd = withContext(Dispatchers.Default) {
+                    synchronized(builder) { builder.finish(ghosts = run.settings.tuning.style == 1) }
+                }
+                takeShot(crowd, run.settings, null)
+            } finally {
+                _state.update { it.copy(saving = it.saving - 1) }
+            }
+        }
+    }
+
     /** Takes the frame on screen right now, so there is no shutter delay and no shot is lost. */
     fun capture() {
         val now = _state.value
         if (now.screen != Screen.CAMERA) return
+        // Crowd: the shutter starts a burst, and a second press ends it early.
+        if (burst != null) return finishBurst()
+        if (now.camera.effect == Effect.CROWD) {
+            if (latestFrame == null) return
+            burst = Burst(now.camera, now.frontCamera, now.camera.tuning.detail * 1000L)
+            _state.update { it.copy(crowdFrames = 0) }
+            return
+        }
         val (frame, front) = latestFrame ?: return
         _state.update { it.copy(shutterCount = it.shutterCount + 1) }
         // Front camera shots are mirrored like the preview, so the picture matches what was seen.
@@ -199,6 +274,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun openViewer(index: Int = 0) {
+        finishBurst()
         if (_state.value.shots.isEmpty()) return
         latestFrame = null
         _state.update { it.copy(screen = Screen.VIEWER, viewing = index.coerceIn(0, it.shots.lastIndex)) }
@@ -249,6 +325,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun startEdit(source: PixelBuffer, edit: Edit, second: PixelBuffer? = null) {
+        burst = null
+        _state.update { it.copy(crowdFrames = null) }
         photo = source
         editSecond = second
         latestFrame = null
@@ -317,6 +395,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         } else {
             // Double's first shot only makes sense while Double is chosen.
             if (change(_state.value.camera).effect != Effect.DOUBLE) discardFirstExposure()
+            if (burst != null) return
             _state.update { it.copy(camera = change(it.camera)) }
             prefs.edit { putString(KEY_SETTINGS, _state.value.camera.encode()) }
         }
@@ -362,6 +441,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun switchCamera() {
+        if (burst != null) return
         latestFrame = null
         _state.update { it.copy(frontCamera = !it.frontCamera) }
         prefs.edit { putBoolean(KEY_FRONT, _state.value.frontCamera) }

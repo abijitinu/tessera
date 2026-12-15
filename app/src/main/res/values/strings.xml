@@ -16,6 +16,14 @@
     <string name="effect_print">Print</string>
     <string name="effect_double">Double</string>
     <string name="effect_tiltshift">Tilt-shift</string>
+    <string name="effect_crowd">Crowd</string>
+    <string name="detail_seconds">Seconds</string>
+    <string name="style_ghosts">Ghosts</string>
+    <string name="crowd_ready">Hold still while people move. Hand-held works; a tripod or a steady surface gives the cleanest result.</string>
+    <string name="crowd_recording">Keep still… %1$d moments so far. Tap the shutter to stop.</string>
+    <string name="crowd_shaky">Some moments were skipped because the phone moved. Steadier hands or a tripod help.</string>
+    <string name="crowd_too_shaky">The phone moved too much to line the moments up. Try again a little steadier, or lean on something.</string>
+    <string name="crowd_stop">Stop</string>
     <string name="effect_kaleido">Kaleido</string>
     <string name="effect_shuffle">Shuffle</string>
     <string name="effect_fold">Fold</string>

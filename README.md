@@ -9,10 +9,12 @@ Free, no ads, no tracking. Android 10 or newer.
 
 <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/1.png" width="200" alt="Live kaleidoscope view"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/2.png" width="200" alt="A mosaic painted over part of a photo"> <img src="fastlane/metadata/android/en-US/images/phoneScreenshots/3.png" width="200" alt="Live halftone view">
 
-- **17 effects, live in the viewfinder.** Pixel, Mosaic, Film, Print, Double exposure, Tilt-shift,
-  Kaleido, Shuffle, Fold, Fluted glass, Stretch, Halftone, Bitmap, ASCII, Low poly, Glitch and
+- **18 effects, live in the viewfinder.** Pixel, Mosaic, Film, Print, Double exposure, Crowd,
+  Tilt-shift, Kaleido, Shuffle, Fold, Fluted glass, Stretch, Halftone, Bitmap, ASCII, Low poly, Glitch and
   Duotone, each with its own detail and style settings.
 - **Double exposure** takes two shots in a row, from either camera, and layers them as film would.
+- **Crowd** gathers moments for a few seconds and lays everyone who moved over the empty scene,
+  so one place fills with people from many moments. Hand-held works; a tripod is cleaner.
 - **Shoot and it's saved.** Every shot goes straight to Pictures/Tessera as a lossless PNG.
 - **Your pictures, one tap away.** The thumbnail next to the shutter opens them. Swipe through,
   share, edit or delete.

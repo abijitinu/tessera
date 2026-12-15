@@ -355,8 +355,8 @@ fun WideButton(
 
 /** A round shutter, as round as 12 pixels allow. */
 @Composable
-fun Shutter(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val description = stringResource(R.string.take_photo)
+fun Shutter(onClick: () -> Unit, modifier: Modifier = Modifier, recording: Boolean = false) {
+    val description = stringResource(if (recording) R.string.crowd_stop else R.string.take_photo)
     Canvas(
         modifier
             .size(84.dp)
@@ -374,7 +374,12 @@ fun Shutter(onClick: () -> Unit, modifier: Modifier = Modifier) {
         }
         disc(intArrayOf(4, 2, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 2, 4), Cream, 0)
         disc(intArrayOf(4, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 4), Night, 1)
-        disc(intArrayOf(3, 1, 1, 0, 0, 0, 0, 1, 1, 3), Coral, 2)
+        if (recording) {
+            // A square stop sign while a burst runs.
+            drawRect(Coral, Offset(offset + 4 * unit, offset + 4 * unit), Size(6 * unit, 6 * unit))
+        } else {
+            disc(intArrayOf(3, 1, 1, 0, 0, 0, 0, 1, 1, 3), Coral, 2)
+        }
     }
 }
 
@@ -416,6 +421,7 @@ private val Effect.label: Int
         Effect.FILM -> R.string.effect_film
         Effect.PRINT -> R.string.effect_print
         Effect.DOUBLE -> R.string.effect_double
+        Effect.CROWD -> R.string.effect_crowd
         Effect.TILTSHIFT -> R.string.effect_tiltshift
         Effect.KALEIDO -> R.string.effect_kaleido
         Effect.SHUFFLE -> R.string.effect_shuffle
@@ -433,6 +439,7 @@ private val Effect.label: Int
 private val Effect.detailLabel: Int
     get() = when (this) {
         Effect.DOUBLE -> R.string.detail_balance
+        Effect.CROWD -> R.string.detail_seconds
         Effect.TILTSHIFT -> R.string.detail_blur
         Effect.KALEIDO -> R.string.detail_tiles
         Effect.SHUFFLE -> R.string.detail_slices
@@ -447,12 +454,17 @@ private val Effect.detailLabel: Int
     }
 
 private fun detailText(effect: Effect, value: Int) =
-    if (effect == Effect.STRETCH || effect == Effect.DOUBLE) "$value%" else value.toString()
+    when (effect) {
+        Effect.STRETCH, Effect.DOUBLE -> "$value%"
+        Effect.CROWD -> "${value}s"
+        else -> value.toString()
+    }
 
 /** Names for each [Effect.styles] index, in the order the engine numbers them. */
 private val Effect.styleLabels: List<Int>
     get() = when (this) {
         Effect.DOUBLE -> listOf(R.string.style_lighten, R.string.style_darken, R.string.style_even)
+        Effect.CROWD -> listOf(R.string.style_solid, R.string.style_ghosts)
         Effect.TILTSHIFT -> listOf(R.string.style_level, R.string.style_vertical, R.string.style_spot)
         Effect.KALEIDO -> listOf(R.string.style_color, R.string.style_mono)
         Effect.SHUFFLE -> listOf(R.string.style_columns, R.string.style_rows, R.string.style_both)
