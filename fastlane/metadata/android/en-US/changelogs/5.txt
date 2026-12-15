@@ -1,0 +1,1 @@
+Photos now use the camera's full resolution (up to about 7 megapixels after the effect), saved as JPEG for photographic looks and PNG for pixel art. Pinch or tap the zoom steps to zoom, including ultra-wide where your phone has it, and tap the picture to focus. Tessera can now check GitHub for a newer version and install it: look under App in the settings.

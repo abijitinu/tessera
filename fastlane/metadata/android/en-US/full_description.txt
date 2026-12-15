@@ -14,7 +14,8 @@ Tessera is a camera that remixes everything you point it at, live. Pick an effec
 
 <b>Made for shooting</b>
 <ul>
-<li>Every shot is saved right away as a lossless PNG in Pictures/Tessera</li>
+<li>Every shot is saved right away at full resolution in Pictures/Tessera: pixel art as lossless PNG, photographic looks as JPEG</li>
+<li>Pinch or tap to zoom, including ultra-wide where your phone has it, and tap to focus</li>
 <li>Tap the thumbnail by the shutter to swipe through your pictures, share, edit or delete them</li>
 <li>Paint over part of a photo with your finger so only that part gets the effect</li>
 <li>Change the effect of any shot later: Tessera keeps the original photo</li>
@@ -24,4 +25,4 @@ Tessera is a camera that remixes everything you point it at, live. Pick an effec
 </ul>
 
 <b>Private by design</b>
-Tessera has no internet permission, no ads and no tracking. It only asks to use the camera. Pictures stay on your device unless you share them.
+Tessera has no ads and no tracking. It uses the internet only to check GitHub for a newer version and download it, and Android asks you before anything is installed. Pictures stay on your device unless you share them.

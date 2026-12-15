@@ -54,3 +54,29 @@ fun decodePhoto(resolver: ContentResolver, uri: Uri): PixelBuffer {
 fun PixelBuffer.toBitmap(): Bitmap = Bitmap.createBitmap(argb, width, height, Bitmap.Config.ARGB_8888)
 
 private const val MAX_PHOTO_SIDE = 1280
+
+/**
+ * Turns a JPEG still from the camera into pixels, upright, mirrored for the front camera like the
+ * preview, and shrunk so its long side is at most [maxSide]. Decoding at a reduced sample size first
+ * keeps a 50-megapixel sensor's picture within memory.
+ */
+fun decodeStill(jpeg: ByteArray, rotation: Int, mirror: Boolean, maxSide: Int): PixelBuffer {
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
+    var sample = 1
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+    val decoded = android.graphics.BitmapFactory.decodeByteArray(
+        jpeg, 0, jpeg.size, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+    ) ?: throw java.io.IOException("The camera's photo couldn't be read")
+    val scale = minOf(1f, maxSide.toFloat() / maxOf(decoded.width, decoded.height))
+    val matrix = android.graphics.Matrix().apply {
+        postScale(scale, scale)
+        postRotate(rotation.toFloat())
+        if (mirror) postScale(-1f, 1f)
+    }
+    val upright = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+    if (upright !== decoded) decoded.recycle()
+    val pixels = IntArray(upright.width * upright.height)
+    upright.getPixels(pixels, 0, upright.width, 0, 0, upright.width, upright.height)
+    return PixelBuffer(upright.width, upright.height, pixels).also { upright.recycle() }
+}

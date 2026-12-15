@@ -27,7 +27,8 @@ data class Shot(val id: Long, val uri: Uri, val version: Long)
 class Kept(val photo: PixelBuffer, val settings: Settings, val second: PixelBuffer?)
 
 /**
- * Saves finished pictures as PNG in Pictures/Tessera, which keeps every pixel exactly as drawn.
+ * Saves finished pictures in Pictures/Tessera: pixel art as PNG, which keeps every pixel exactly as
+ * drawn, and photographic looks as JPEG.
  * Next to each one, in the app's private storage, goes the photo it was made from and its
  * settings, so it can be edited again later.
  */
@@ -36,16 +37,16 @@ class PictureStore(private val context: Context) {
     private val originals = File(context.filesDir, "originals")
 
     /** Saves a new picture and returns it. */
-    fun save(image: PixelBuffer, original: PixelBuffer, settings: Settings, second: PixelBuffer? = null): Shot {
+    fun save(image: PixelBuffer, crisp: Boolean, original: PixelBuffer, settings: Settings, second: PixelBuffer? = null): Shot {
         val values = ContentValues().apply {
-            put(MediaStore.Images.Media.DISPLAY_NAME, fileName())
-            put(MediaStore.Images.Media.MIME_TYPE, MIME)
+            put(MediaStore.Images.Media.DISPLAY_NAME, fileName(png = crisp))
+            put(MediaStore.Images.Media.MIME_TYPE, if (crisp) PNG else JPEG)
             put(MediaStore.Images.Media.RELATIVE_PATH, "$FOLDER/")
             put(MediaStore.Images.Media.IS_PENDING, 1)
         }
         val uri = resolver.insert(COLLECTION, values) ?: throw IOException("MediaStore refused a new picture")
         try {
-            (resolver.openOutputStream(uri) ?: throw IOException("No output stream")).use { write(image, it) }
+            (resolver.openOutputStream(uri) ?: throw IOException("No output stream")).use { write(image, it, png = crisp) }
             resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
         } catch (e: Exception) {
             resolver.delete(uri, null, null)
@@ -58,7 +59,9 @@ class PictureStore(private val context: Context) {
 
     /** Writes an edited picture over [shot]. */
     fun replace(shot: Shot, image: PixelBuffer, original: PixelBuffer, settings: Settings, second: PixelBuffer?): Shot {
-        (resolver.openOutputStream(shot.uri, "wt") ?: throw IOException("No output stream")).use { write(image, it) }
+        // The picture keeps the format it was first saved in.
+        val png = resolver.getType(shot.uri) != JPEG
+        (resolver.openOutputStream(shot.uri, "wt") ?: throw IOException("No output stream")).use { write(image, it, png) }
         keepOriginal(shot.id, original, settings, second)
         return shot.copy(version = System.currentTimeMillis())
     }
@@ -131,15 +134,19 @@ class PictureStore(private val context: Context) {
         if (!image.toBitmap().compress(Bitmap.CompressFormat.JPEG, 95, it)) throw IOException("JPEG encoding failed")
     }
 
-    private fun write(image: PixelBuffer, out: OutputStream) {
-        if (!image.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)) throw IOException("PNG encoding failed")
+    /** Sharp pixel art goes in PNG, which keeps every pixel; photographic looks in JPEG, which is far smaller. */
+    private fun write(image: PixelBuffer, out: OutputStream, png: Boolean) {
+        val ok = if (png) image.toBitmap().compress(Bitmap.CompressFormat.PNG, 100, out)
+        else image.toBitmap().compress(Bitmap.CompressFormat.JPEG, 94, out)
+        if (!ok) throw IOException("Encoding failed")
     }
 
-    private fun fileName() = "tessera_" +
-        DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS", Locale.ROOT).format(LocalDateTime.now()) + ".png"
+    private fun fileName(png: Boolean) = "tessera_" +
+        DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS", Locale.ROOT).format(LocalDateTime.now()) + if (png) ".png" else ".jpg"
 
     companion object {
-        const val MIME = "image/png"
+        const val PNG = "image/png"
+        const val JPEG = "image/jpeg"
         val FOLDER = "${Environment.DIRECTORY_PICTURES}/Tessera"
         private val COLLECTION: Uri = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
     }

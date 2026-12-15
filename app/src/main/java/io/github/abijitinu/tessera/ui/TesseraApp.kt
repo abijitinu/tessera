@@ -23,6 +23,11 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.ui.graphics.drawscope.Stroke
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -95,6 +100,7 @@ import io.github.abijitinu.tessera.Screen
 import io.github.abijitinu.tessera.Shot
 import io.github.abijitinu.tessera.UiEvent
 import io.github.abijitinu.tessera.UiState
+import io.github.abijitinu.tessera.UpdateState
 import io.github.abijitinu.tessera.engine.Effect
 import io.github.abijitinu.tessera.toBitmap
 import kotlinx.coroutines.Dispatchers
@@ -182,7 +188,7 @@ private fun ScreenLayout(
 private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -> Unit) {
     var camera by remember { mutableStateOf<Camera?>(null) }
     var tuning by rememberSaveable { mutableStateOf(false) }
-    CameraFeed(model, state.frontCamera) { camera = it }
+    CameraFeed(model, state.frontCamera, state.lens) { camera = it }
     KeepScreenOn()
     val flash = remember { Animatable(0f) }
     LaunchedEffect(state.shutterCount) {
@@ -194,12 +200,19 @@ private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -
     ScreenLayout(
         picture = { modifier ->
             Box(modifier) {
-                Picture(model, editing = false, painting = false, hint = false, modifier = Modifier.fillMaxSize())
+                val display = LocalView.current.display
+                Picture(
+                    model, editing = false, painting = false, hint = false, modifier = Modifier.fillMaxSize(),
+                    onZoom = { change -> model.setZoom(model.state.value.zoom * change) },
+                    onTap = { u, v -> display?.let { model.focusAt(u, v, it) } },
+                )
                 if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
-                if (state.camera.effect == Effect.CROWD) CrowdBar(model, state, Modifier.align(Alignment.BottomCenter))
+                Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (state.crowdFrames == null) ZoomChips(model, state)
+                if (state.camera.effect == Effect.CROWD) CrowdBar(model, state, Modifier)
                 if (state.camera.effect == Effect.DOUBLE) {
                     Row(
-                        Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Night.copy(alpha = 0.85f))
+                        Modifier.padding(12.dp).background(Night.copy(alpha = 0.85f))
                             .padding(start = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -216,9 +229,11 @@ private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -
                         }
                     }
                 }
+                }
             }
         },
         top = {
+            UpdateBanner(model)
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -246,6 +261,86 @@ private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -
             }
         },
     )
+}
+
+/**
+ * Zoom steps like a phone camera's: ultra-wide when the camera has it, 1×, 2× and a long one.
+ * The chosen step shows the exact zoom, which pinching changes. A lens button appears on phones
+ * that list their back cameras separately.
+ */
+@Composable
+private fun ZoomChips(model: CameraViewModel, state: UiState) {
+    val steps = buildList {
+        if (state.zoomMin < 0.95f) add(state.zoomMin)
+        add(1f)
+        if (state.zoomMax >= 2f) add(2f)
+        if (state.zoomMax >= 5f) add(5f) else if (state.zoomMax >= 3f) add(3f)
+    }
+    val lenses = state.lensCount > 1 && !state.frontCamera
+    if (steps.size < 2 && !lenses) return
+    val current = steps.lastOrNull { it <= state.zoom + 0.01f } ?: steps.first()
+    Row(
+        Modifier.padding(top = 8.dp).background(Night.copy(alpha = 0.6f)).padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (steps.size > 1) steps.forEach { step ->
+            val chosen = step == current
+            val label = if (chosen) zoomLabel(state.zoom) + "×" else zoomLabel(step)
+            val description = stringResource(R.string.zoom_to, zoomLabel(step))
+            Box(
+                Modifier.size(width = if (chosen) 52.dp else 40.dp, height = 40.dp)
+                    .background(if (chosen) Cream else Panel)
+                    .clickable(role = Role.Button) { model.setZoom(step) }
+                    .semantics { contentDescription = description },
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = MaterialTheme.typography.labelMedium, color = if (chosen) Night else Cream) }
+        }
+        if (lenses) {
+            val label = stringResource(R.string.lens_number, state.lens + 1, state.lensCount)
+            Box(
+                Modifier.height(40.dp).background(Panel).clickable(role = Role.Button, onClick = model::nextLens).padding(horizontal = 10.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = MaterialTheme.typography.labelMedium, color = Cream) }
+        }
+    }
+}
+
+/** 0.5 as ".5", 1 as "1", 1.4 as "1.4". */
+private fun zoomLabel(zoom: Float): String {
+    val tenths = (zoom * 10).roundToInt()
+    return when {
+        tenths % 10 == 0 -> (tenths / 10).toString()
+        tenths < 10 -> "." + tenths
+        else -> "${tenths / 10}.${tenths % 10}"
+    }
+}
+
+/** Says when a newer Tessera is out, and installs it. */
+@Composable
+private fun UpdateBanner(model: CameraViewModel) {
+    val update by model.update.collectAsStateWithLifecycle()
+    val now = update
+    if (now !is UpdateState.Available && now !is UpdateState.Downloading) return
+    Row(
+        Modifier.fillMaxWidth().background(Panel).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            when (now) {
+                is UpdateState.Downloading -> stringResource(R.string.update_downloading, (now.progress * 100).toInt())
+                is UpdateState.Available -> stringResource(R.string.update_ready, now.release.version)
+                else -> ""
+            },
+            Modifier.weight(1f).padding(vertical = 12.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = Cream,
+        )
+        if (now is UpdateState.Available) {
+            TextButton(model::dismissUpdate) { Text(stringResource(R.string.update_later), color = Cream) }
+            TextButton(model::installUpdate) { Text(stringResource(R.string.update_install), color = Coral) }
+        }
+    }
 }
 
 /** Crowd's tips, progress and buttons, over the bottom of the picture. */
@@ -461,17 +556,44 @@ private fun EditScreen(model: CameraViewModel, state: UiState) {
 
 /** The live preview or the picture being edited. While [painting], a finger paints the area. */
 @Composable
-private fun Picture(model: CameraViewModel, editing: Boolean, painting: Boolean, hint: Boolean, modifier: Modifier) {
+private fun Picture(
+    model: CameraViewModel,
+    editing: Boolean,
+    painting: Boolean,
+    hint: Boolean,
+    modifier: Modifier,
+    onZoom: ((Float) -> Unit)? = null,
+    onTap: ((Float, Float) -> Unit)? = null,
+) {
     val picture by model.picture.collectAsStateWithLifecycle()
     val description = stringResource(if (editing) R.string.preview_still else R.string.preview_live)
     val bitmap = remember(picture) { picture?.image?.toBitmap()?.asImageBitmap() }
     val crisp = picture?.crisp == true
     // Where the picture was last drawn, so a finger can be turned into a spot on the picture.
     var shownAt by remember { mutableStateOf(Rect.Zero) }
+    // Where the camera was last asked to focus, shown briefly as a square.
+    var focusMark by remember { mutableStateOf<Offset?>(null) }
+    LaunchedEffect(focusMark) {
+        if (focusMark != null) {
+            delay(1200)
+            focusMark = null
+        }
+    }
+    val zoomNow by rememberUpdatedState(onZoom)
+    val tapNow by rememberUpdatedState(onTap)
     Box(modifier, contentAlignment = Alignment.Center) {
         Canvas(
             Modifier.fillMaxSize().semantics { contentDescription = description }.then(
                 if (!painting) Modifier
+                    .pointerInput(Unit) { detectTransformGestures { _, _, zoom, _ -> if (zoom != 1f) zoomNow?.invoke(zoom) } }
+                    .pointerInput(Unit) {
+                        detectTapGestures { p ->
+                            val tap = tapNow ?: return@detectTapGestures
+                            if (!shownAt.contains(p)) return@detectTapGestures
+                            focusMark = p
+                            tap((p.x - shownAt.left) / shownAt.width, (p.y - shownAt.top) / shownAt.height)
+                        }
+                    }
                 else Modifier.pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown()
@@ -500,6 +622,10 @@ private fun Picture(model: CameraViewModel, editing: Boolean, painting: Boolean,
             val at = IntOffset(((size.width - shown.width) / 2).toInt(), ((size.height - shown.height) / 2).toInt())
             shownAt = Rect(at.x.toFloat(), at.y.toFloat(), (at.x + shown.width).toFloat(), (at.y + shown.height).toFloat())
             drawImage(image, dstOffset = at, dstSize = shown, filterQuality = if (crisp) FilterQuality.None else FilterQuality.Low)
+            focusMark?.let { mark ->
+                val half = 36.dp.toPx()
+                drawRect(Coral, Offset(mark.x - half, mark.y - half), androidx.compose.ui.geometry.Size(half * 2, half * 2), style = Stroke(3.dp.toPx()))
+            }
         }
         if (hint) {
             Text(
@@ -571,7 +697,7 @@ private fun Activity.cannotAskAgain() = !shouldShowRequestPermissionRationale(Ma
 
 private fun shareIntent(uri: Uri): Intent = Intent.createChooser(
     Intent(Intent.ACTION_SEND).apply {
-        type = PictureStore.MIME
+        type = "image/*"
         putExtra(Intent.EXTRA_STREAM, uri)
         // The clip is what gives the share sheet permission to show a thumbnail.
         clipData = ClipData.newRawUri(null, uri)

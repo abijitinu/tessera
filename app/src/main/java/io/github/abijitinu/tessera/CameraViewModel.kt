@@ -7,6 +7,12 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.StringRes
+import android.view.Display
+import androidx.camera.core.Camera
+import androidx.camera.core.DisplayOrientedMeteringPointFactory
+import androidx.camera.core.FocusMeteringAction
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.core.content.edit
 import androidx.lifecycle.AndroidViewModel
@@ -20,10 +26,17 @@ import io.github.abijitinu.tessera.engine.Rendered
 import io.github.abijitinu.tessera.engine.Renderer
 import io.github.abijitinu.tessera.engine.Settings
 import io.github.abijitinu.tessera.engine.Shape
+import io.github.abijitinu.tessera.engine.cropTo
 import io.github.abijitinu.tessera.engine.sampleScene
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.asExecutor
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,11 +80,28 @@ data class UiState(
     val crowdFrames: Int? = null,
     /** The running Crowd burst takes a moment at each shutter press instead of on a timer. */
     val crowdManual: Boolean = false,
+    /** Which back camera is in use, when the phone lists more than one, and how many there are. */
+    val lens: Int = 0,
+    val lensCount: Int = 1,
+    /** The camera's zoom, and how far it can go each way. Below 1 is the ultra-wide. */
+    val zoom: Float = 1f,
+    val zoomMin: Float = 1f,
+    val zoomMax: Float = 1f,
     /** Counts shutter presses, so the screen can flash for each. */
     val shutterCount: Int = 0,
     val busy: Boolean = false,
 ) {
     val settings: Settings get() = edit?.settings ?: camera
+}
+
+/** Where checking for and installing a newer Tessera has got to. */
+sealed interface UpdateState {
+    data object Idle : UpdateState
+    data object Checking : UpdateState
+    data object UpToDate : UpdateState
+    data class Available(val release: Release) : UpdateState
+    data class Downloading(val release: Release, val progress: Float) : UpdateState
+    data object Failed : UpdateState
 }
 
 sealed interface UiEvent {
@@ -105,6 +135,12 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     /** A small copy of the newest saved picture, for the gallery button. */
     val latest: StateFlow<Bitmap?> = _latest.asStateFlow()
 
+    private val _update = MutableStateFlow<UpdateState>(UpdateState.Idle)
+    val update: StateFlow<UpdateState> = _update.asStateFlow()
+
+    /** This app's version, as shown to people and compared with GitHub's. */
+    val version: String = app.packageManager.getPackageInfo(app.packageName, 0).versionName ?: "0"
+
     private val _events = Channel<UiEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
@@ -112,8 +148,15 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private var photo: PixelBuffer? = null
     /** Double's other exposure for the picture being edited. */
     private var editSecond: PixelBuffer? = null
-    /** Double's first shot, waiting for the second. */
+    /** Double's first shot as the preview saw it, shown under the live camera while waiting for the second. */
     @Volatile private var firstExposure: PixelBuffer? = null
+    /** Double's first shot at full size, which may still be arriving from the camera. */
+    private var firstStill: Deferred<PixelBuffer>? = null
+
+    /** The running camera and its full-size still capture, if it has one. */
+    @Volatile private var camera: Camera? = null
+    @Volatile private var still: ImageCapture? = null
+    @Volatile private var zoomKnown = false
     /** The edit's effect and plain photo, so painting only has to mix them again. */
     private var layers: Layers? = null
     private var renderJob: Job? = null
@@ -150,6 +193,51 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         refreshShots()
+        // Look for a newer version at most once a day, quietly.
+        if (System.currentTimeMillis() - prefs.getLong(KEY_UPDATE_CHECKED, 0) > DAY_MILLIS) checkForUpdate(quiet = true)
+    }
+
+    /** Asks GitHub whether a newer Tessera is out. [quiet] checks say nothing when there isn't one. */
+    fun checkForUpdate(quiet: Boolean = false) {
+        val now = _update.value
+        if (now is UpdateState.Checking || now is UpdateState.Downloading) return
+        _update.value = UpdateState.Checking
+        viewModelScope.launch {
+            _update.value = try {
+                val release = Updater.latest()
+                prefs.edit { putLong(KEY_UPDATE_CHECKED, System.currentTimeMillis()) }
+                if (Updater.isNewer(release.version, version)) UpdateState.Available(release) else UpdateState.UpToDate
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Tessera", "Update check failed", e)
+                if (quiet) UpdateState.Idle else UpdateState.Failed
+            }
+        }
+    }
+
+    /** Downloads the newer version and opens Android's installer for it. */
+    fun installUpdate() {
+        val release = (_update.value as? UpdateState.Available)?.release ?: return
+        _update.value = UpdateState.Downloading(release, 0f)
+        viewModelScope.launch {
+            try {
+                val app = getApplication<Application>()
+                val apk = Updater.download(app, release) { _update.value = UpdateState.Downloading(release, it) }
+                withContext(Dispatchers.IO) { Updater.install(app, apk) }
+                _update.value = UpdateState.Available(release)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.w("Tessera", "Update download failed", e)
+                _update.value = UpdateState.Failed
+            }
+        }
+    }
+
+    /** Hides the update banner until the next check. */
+    fun dismissUpdate() {
+        if (_update.value is UpdateState.Available) _update.value = UpdateState.Idle
     }
 
     /** Called on the camera thread for every frame. */
@@ -159,6 +247,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         // A copy, because the reader reuses its memory and the shutter may keep this frame.
         val frame = reader.read(image).copy()
         latestFrame = frame to now.frontCamera
+        if (!zoomKnown) readZoom()
         burst?.let {
             gather(it, frame)
             return@use
@@ -297,21 +386,115 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         val (frame, front) = latestFrame ?: return
         _state.update { it.copy(shutterCount = it.shutterCount + 1) }
         // Front camera shots are mirrored like the preview, so the picture matches what was seen.
-        val shot = if (front) frame.mirrored() else frame
-        val first = firstExposure
+        val seen = if (front) frame.mirrored() else frame
+        // The full-size still, or the frame on screen if the camera can't give one in time.
+        val photo = viewModelScope.async { takeStill(front) ?: seen }
+        val first = firstStill
         if (now.camera.effect == Effect.DOUBLE && first == null) {
-            firstExposure = shot
+            firstExposure = seen
+            firstStill = photo
             _state.update { it.copy(awaitingSecond = true) }
         } else {
             firstExposure = null
-            _state.update { it.copy(awaitingSecond = false) }
-            viewModelScope.launch { takeShot(shot, now.camera, first) }
+            firstStill = null
+            _state.update { it.copy(awaitingSecond = false, saving = it.saving + 1) }
+            viewModelScope.launch {
+                try {
+                    takeShot(photo.await(), now.camera, first?.await())
+                } finally {
+                    _state.update { it.copy(saving = it.saving - 1) }
+                }
+            }
         }
+    }
+
+    /** Takes a full-size still, or returns null if this camera can't. */
+    private suspend fun takeStill(front: Boolean): PixelBuffer? {
+        val capture = still ?: return null
+        return try {
+            val (jpeg, rotation) = suspendCancellableCoroutine { done ->
+                capture.takePicture(
+                    Dispatchers.IO.asExecutor(),
+                    object : ImageCapture.OnImageCapturedCallback() {
+                        override fun onCaptureSuccess(image: ImageProxy) {
+                            val result = image.use {
+                                val buffer = it.planes[0].buffer
+                                ByteArray(buffer.remaining()).also(buffer::get) to it.imageInfo.rotationDegrees
+                            }
+                            done.resume(result)
+                        }
+
+                        override fun onError(exception: ImageCaptureException) = done.resumeWithException(exception)
+                    },
+                )
+            }
+            withContext(Dispatchers.Default) { decodeStill(jpeg, rotation, front, STILL_SIZE) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            android.util.Log.w("Tessera", "Full-size still failed; using the preview frame", e)
+            null
+        } catch (e: OutOfMemoryError) {
+            android.util.Log.w("Tessera", "Full-size still too big; using the preview frame", e)
+            null
+        }
+    }
+
+    /** Called by the camera feed when a camera starts or stops. */
+    fun attachCamera(camera: Camera?, still: ImageCapture?) {
+        this.camera = camera
+        this.still = still
+        zoomKnown = false
+        if (camera != null) readZoom()
+    }
+
+    private fun readZoom() {
+        val zoom = camera?.cameraInfo?.zoomState?.value ?: return
+        zoomKnown = true
+        _state.update { it.copy(zoom = zoom.zoomRatio, zoomMin = zoom.minZoomRatio, zoomMax = zoom.maxZoomRatio) }
+    }
+
+    fun setLensCount(count: Int) {
+        if (count != _state.value.lensCount) _state.update { it.copy(lensCount = count, lens = it.lens.coerceIn(0, maxOf(0, count - 1))) }
+    }
+
+    /** Moves to the next back camera, on phones that list them separately. */
+    fun nextLens() {
+        if (burst != null || _state.value.frontCamera) return
+        latestFrame = null
+        _state.update { it.copy(lens = (it.lens + 1) % maxOf(1, it.lensCount)) }
+    }
+
+    /** Zooms to [ratio], within what the camera allows. */
+    fun setZoom(ratio: Float) {
+        val control = camera?.cameraControl ?: return
+        val now = _state.value
+        val zoom = ratio.coerceIn(now.zoomMin, now.zoomMax)
+        control.setZoomRatio(zoom)
+        _state.update { it.copy(zoom = zoom) }
+    }
+
+    /**
+     * Focuses and sets exposure for the spot at ([u], [v]) on the picture, each 0 to 1. The picture
+     * is the camera's view cut to the chosen shape, so the spot is moved back into the full view first.
+     */
+    fun focusAt(u: Float, v: Float, display: Display) {
+        val cam = camera ?: return
+        val (frame, _) = latestFrame ?: return
+        val crop = cropTo(frame.width, frame.height, _state.value.camera.shape)
+        val x = (crop.left + u * crop.width) / frame.width
+        val y = (crop.top + v * crop.height) / frame.height
+        val point = DisplayOrientedMeteringPointFactory(display, cam.cameraInfo, 1f, 1f).createPoint(x, y)
+        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+            .setAutoCancelDuration(5, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        cam.cameraControl.startFocusAndMetering(action)
     }
 
     /** Forgets Double's first shot, to start again. */
     fun discardFirstExposure() {
         firstExposure = null
+        firstStill = null
         _state.update { it.copy(awaitingSecond = false) }
     }
 
@@ -321,10 +504,8 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         try {
             saveQueue.withLock {
                 val saved = attempt(R.string.save_failed) {
-                    val art = synchronized(stillRenderer) {
-                        stillRenderer.render(source, settings, EXPORT_SIZE, grainSeed = STILL_SEED, second = second)
-                    }
-                    val shot = store.save(art.image, source, settings, second)
+                    val art = renderStill(source, settings, null, second)
+                    val shot = store.save(art.image, art.crisp, source, settings, second)
                     _latest.value = smallCopy(art.image)
                     shot
                 }
@@ -424,11 +605,9 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 renderJob?.join()
                 val saved = attempt(R.string.save_failed) {
-                    val art = synchronized(stillRenderer) {
-                        stillRenderer.render(source, edit.settings, EXPORT_SIZE, area = edit.area, grainSeed = STILL_SEED, second = second)
-                    }
+                    val art = renderStill(source, edit.settings, edit.area, second)
                     val shot = if (edit.shot != null) store.replace(edit.shot, art.image, source, edit.settings, second)
-                    else store.save(art.image, source, edit.settings, second)
+                    else store.save(art.image, art.crisp, source, edit.settings, second)
                     shot to smallCopy(art.image)
                 } ?: return@launch
                 val (shot, small) = saved
@@ -502,10 +681,25 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         if (_state.value.settings.effect == Effect.STRETCH) renderEdit() else showLayers()
     }
 
+    /**
+     * Renders a picture to keep, as large as its photo allows up to [EXPORT_SIZE], dropping to a
+     * smaller size if the phone runs short of memory.
+     */
+    private fun renderStill(source: PixelBuffer, settings: Settings, area: AreaMask?, second: PixelBuffer?): Rendered =
+        synchronized(stillRenderer) {
+            val size = maxOf(source.width, source.height).coerceIn(SMALL_EXPORT_SIZE, EXPORT_SIZE)
+            try {
+                stillRenderer.render(source, settings, size, area = area, grainSeed = STILL_SEED, second = second)
+            } catch (e: OutOfMemoryError) {
+                android.util.Log.w("Tessera", "Out of memory at $size; rendering smaller", e)
+                stillRenderer.render(source, settings, SMALL_EXPORT_SIZE, area = area, grainSeed = STILL_SEED, second = second)
+            }
+        }
+
     fun switchCamera() {
         if (burst != null) return
         latestFrame = null
-        _state.update { it.copy(frontCamera = !it.frontCamera) }
+        _state.update { it.copy(frontCamera = !it.frontCamera, zoom = 1f) }
         prefs.edit { putBoolean(KEY_FRONT, _state.value.frontCamera) }
     }
 
@@ -577,7 +771,10 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val LIVE_SIZE = 720
         const val EDIT_SIZE = 1280
-        const val EXPORT_SIZE = 1920
+        const val EXPORT_SIZE = 3072
+        const val SMALL_EXPORT_SIZE = 1920
+        /** The long side full-size stills are shrunk to before effects run. */
+        const val STILL_SIZE = 3072
         const val THUMB_SIZE = 216
         const val STILL_SEED = 20261211L
         /** Brush radius as a fraction of the picture's width. */
@@ -585,5 +782,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
         const val KEY_SETTINGS = "camera"
         const val KEY_FRONT = "front"
+        const val KEY_UPDATE_CHECKED = "update_checked"
+        const val DAY_MILLIS = 24 * 60 * 60 * 1000L
     }
 }

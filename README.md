@@ -16,7 +16,10 @@ Free, no ads, no tracking. Android 10 or newer.
 - **Crowd** gathers moments for a few seconds and lays everyone who moved over the empty scene,
   so one place fills with people from many moments. Hand-held works; a tripod is cleaner Use the timer, or
   Tap mode to pick each moment yourself.
-- **Shoot and it's saved.** Every shot goes straight to Pictures/Tessera as a lossless PNG.
+- **Shoot and it's saved.** Every shot goes straight to Pictures/Tessera at the camera's full
+  resolution: pixel art as lossless PNG, photographic looks as JPEG.
+- **A real camera.** Pinch or tap the zoom steps, including ultra-wide where the phone has it,
+  tap to focus, and switch lenses on phones that list them separately.
 - **Your pictures, one tap away.** The thumbnail next to the shutter opens them. Swipe through,
   share, edit or delete.
 - **Paint where the effect goes.** In the editor, paint over part of a photo with your finger and
@@ -26,7 +29,9 @@ Free, no ads, no tracking. Android 10 or newer.
   scatter dithering, and 32 to 240 pixels across.
 - **Portrait and landscape**, square, 3:4 and 4:3 shapes, front and back cameras, volume-key shutter.
 - **Gallery photos** work too, through the system photo picker, with no storage permission.
-- **Private.** The only device permission is the camera. No internet, ads or tracking.
+- **Private.** No ads or tracking. Tessera uses the internet only to ask GitHub for a newer
+  version (once a day, or when you tap Check for updates under App) and to download it; Android
+  asks you to confirm before anything is installed.
 
 ## Download
 

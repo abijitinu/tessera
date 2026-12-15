@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abijitinu.tessera.ui
 
+import io.github.abijitinu.tessera.UpdateState
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -70,6 +71,7 @@ private enum class Tab(@param:StringRes val label: Int) {
     SHAPE(R.string.tab_shape),
     LIGHT(R.string.tab_light),
     AREA(R.string.tab_area),
+    APP(R.string.tab_app),
 }
 
 /** The tabs that make sense for the current effect. The camera sets its shape from the top bar. */
@@ -86,6 +88,7 @@ private fun tabsFor(settings: Settings, editing: Boolean): List<Tab> = buildList
     }
     if (editing) add(Tab.SHAPE)
     add(Tab.LIGHT)
+    if (!editing) add(Tab.APP)
 }
 
 /** One row of tabs, with the options for the chosen tab underneath. [edit] adds area painting. */
@@ -148,6 +151,7 @@ fun SettingsTray(model: CameraViewModel, settings: Settings, edit: Edit?, modifi
                 Tab.SHAPE -> Options(Shape.entries, settings.shape, { stringResource(it.label) }) { v ->
                     onChange { it.copy(shape = v) }
                 }
+                Tab.APP -> AppRow(model)
                 Tab.LIGHT -> Options(
                     (-LIGHT_STEPS..LIGHT_STEPS).toList(), settings.light, { if (it > 0) "+$it" else "$it" },
                 ) { v -> onChange { it.copy(light = v) } }
@@ -212,6 +216,30 @@ fun EffectStrip(model: CameraViewModel, selected: Effect, modifier: Modifier = M
                     color = if (isSelected) Cream else Muted,
                     maxLines = 1,
                 )
+            }
+        }
+    }
+}
+
+/** The app's version and its update button. */
+@Composable
+private fun AppRow(model: CameraViewModel) {
+    val update by model.update.collectAsStateWithLifecycle()
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(stringResource(R.string.app_version, model.version), style = MaterialTheme.typography.labelMedium, color = Muted)
+        when (val now = update) {
+            is UpdateState.Available -> ActionChip(stringResource(R.string.update_to, now.release.version), model::installUpdate)
+            is UpdateState.Downloading ->
+                Text(stringResource(R.string.update_downloading, (now.progress * 100).toInt()), style = MaterialTheme.typography.labelMedium, color = Cream)
+            UpdateState.Checking -> Text(stringResource(R.string.update_checking), style = MaterialTheme.typography.labelMedium, color = Cream)
+            else -> {
+                if (now == UpdateState.UpToDate) Text(stringResource(R.string.update_none), style = MaterialTheme.typography.labelMedium, color = Cream)
+                if (now == UpdateState.Failed) Text(stringResource(R.string.update_check_failed), style = MaterialTheme.typography.labelMedium, color = Coral)
+                ActionChip(stringResource(R.string.update_check)) { model.checkForUpdate() }
             }
         }
     }
