@@ -129,7 +129,9 @@ fun SettingsTray(model: CameraViewModel, settings: Settings, edit: Edit?, modifi
                 Tab.DITHER -> Options(Dither.entries, settings.dither, { stringResource(it.label) }) { v ->
                     onChange { it.copy(dither = v) }
                 }
-                Tab.DETAIL -> Options(settings.effect.details, settings.tuning.detail, { detailText(settings.effect, it) }) { v ->
+                Tab.DETAIL -> Options(settings.effect.details, settings.tuning.detail, {
+                    if (settings.effect == Effect.CROWD && it == 0) stringResource(R.string.crowd_by_hand) else detailText(settings.effect, it)
+                }) { v ->
                     onChange { s -> s.tune { it.copy(detail = v) } }
                 }
                 Tab.STYLE -> Row(
@@ -439,7 +441,7 @@ private val Effect.label: Int
 private val Effect.detailLabel: Int
     get() = when (this) {
         Effect.DOUBLE -> R.string.detail_balance
-        Effect.CROWD -> R.string.detail_seconds
+        Effect.CROWD -> R.string.detail_timer
         Effect.TILTSHIFT -> R.string.detail_blur
         Effect.KALEIDO -> R.string.detail_tiles
         Effect.SHUFFLE -> R.string.detail_slices

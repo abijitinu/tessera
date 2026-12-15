@@ -65,6 +65,8 @@ data class UiState(
     val awaitingSecond: Boolean = false,
     /** While a Crowd burst runs: how many moments it has gathered. */
     val crowdFrames: Int? = null,
+    /** The running Crowd burst takes a moment at each shutter press instead of on a timer. */
+    val crowdManual: Boolean = false,
     /** Counts shutter presses, so the screen can flash for each. */
     val shutterCount: Int = 0,
     val busy: Boolean = false,
@@ -119,11 +121,16 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     /** A Crowd burst being gathered from the camera. */
     private class Burst(val settings: Settings, val front: Boolean, val millis: Long) {
+        val manual = millis <= 0L
         val started = SystemClock.elapsedRealtime()
         val every = millis / CrowdBuilder.MAX_FRAMES
         var lastAdded = 0L
         var builder: CrowdBuilder? = null
         var skipped = 0
+        /** Manual bursts: the shutter asked for the next frame to be kept. */
+        @Volatile var tapped = false
+        /** Manual bursts: the crowd so far, shown faintly over the camera. */
+        @Volatile var soFar: PixelBuffer? = null
     }
 
     @Volatile private var burst: Burst? = null
@@ -174,6 +181,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Adds a moment to a running burst, now and then, and shows the crowd so far. Camera thread. */
     private fun gather(run: Burst, frame: PixelBuffer) {
+        if (run.manual) return gatherByHand(run, frame)
         val now = SystemClock.elapsedRealtime()
         if (now - run.lastAdded >= run.every) {
             run.lastAdded = now
@@ -195,14 +203,58 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         if (now - run.started >= run.millis || run.builder?.full == true) finishBurst()
     }
 
+    /** Manual Crowd: keeps a frame when the shutter asks, and shows the camera with the crowd so far over it. */
+    private fun gatherByHand(run: Burst, frame: PixelBuffer) {
+        val seen = if (run.front) frame.mirrored() else frame
+        if (run.tapped) {
+            run.tapped = false
+            val builder = run.builder ?: CrowdBuilder.sizeFor(run.settings.shape, seen.width, seen.height)
+                .let { (w, h) -> CrowdBuilder(w, h) }.also { run.builder = it }
+            val added = synchronized(builder) {
+                if (burst !== run) return
+                builder.add(CrowdBuilder.prepare(seen, run.settings.shape, builder.width, builder.height))
+            }
+            if (added) {
+                run.soFar = synchronized(builder) { builder.preview(ghosts = run.settings.tuning.style == 1) }
+                _state.update { it.copy(crowdFrames = builder.count) }
+                if (builder.full) return finishBurst()
+            } else {
+                report(R.string.crowd_moved)
+            }
+        }
+        val live = try {
+            liveRenderer.render(frame, run.settings, LIVE_SIZE, mirror = run.front, grainSeed = frameCount++).image
+        } catch (e: Exception) {
+            android.util.Log.w("Tessera", "Frame failed", e)
+            return
+        }
+        val soFar = run.soFar
+        val shown = if (soFar == null) live else CrowdBuilder.onionSkin(live, soFar)
+        if (burst === run && _state.value.screen == Screen.CAMERA) _picture.value = Rendered(shown, crisp = false)
+    }
+
+    /** Saves the crowd gathered so far: the end of a manual Crowd. */
+    fun saveCrowd() = finishBurst()
+
+    /** Throws away a Crowd in progress. */
+    fun discardCrowd() {
+        burst = null
+        _state.update { it.copy(crowdFrames = null, crowdManual = false) }
+    }
+
+    /** Switches Crowd between taking moments by hand and on a timer. */
+    fun setCrowdManual(manual: Boolean) = updateSettings { s ->
+        s.tune { it.copy(detail = if (manual) 0 else Effect.CROWD.defaultDetail) }
+    }
+
     /** Ends a running burst and saves the crowd it gathered. */
     private fun finishBurst() {
         val run = burst ?: return
         burst = null
-        _state.update { it.copy(crowdFrames = null) }
+        _state.update { it.copy(crowdFrames = null, crowdManual = false) }
         val builder = run.builder
         if (builder == null || builder.count < 2) {
-            report(R.string.crowd_too_shaky)
+            report(if (run.manual) R.string.crowd_need_two else R.string.crowd_too_shaky)
             return
         }
         if (run.skipped > builder.count / 2) report(R.string.crowd_shaky)
@@ -224,12 +276,22 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     fun capture() {
         val now = _state.value
         if (now.screen != Screen.CAMERA) return
-        // Crowd: the shutter starts a burst, and a second press ends it early.
-        if (burst != null) return finishBurst()
+        // Crowd on a timer: the shutter starts a burst, and a second press ends it early.
+        // Crowd by hand: every press keeps one moment, until Save.
+        burst?.let { run ->
+            if (!run.manual) return finishBurst()
+            run.tapped = true
+            _state.update { it.copy(shutterCount = it.shutterCount + 1) }
+            return
+        }
         if (now.camera.effect == Effect.CROWD) {
             if (latestFrame == null) return
-            burst = Burst(now.camera, now.frontCamera, now.camera.tuning.detail * 1000L)
-            _state.update { it.copy(crowdFrames = 0) }
+            val run = Burst(now.camera, now.frontCamera, now.camera.tuning.detail * 1000L)
+            run.tapped = run.manual
+            burst = run
+            _state.update {
+                it.copy(crowdFrames = 0, crowdManual = run.manual, shutterCount = it.shutterCount + if (run.manual) 1 else 0)
+            }
             return
         }
         val (frame, front) = latestFrame ?: return
@@ -326,7 +388,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun startEdit(source: PixelBuffer, edit: Edit, second: PixelBuffer? = null) {
         burst = null
-        _state.update { it.copy(crowdFrames = null) }
+        _state.update { it.copy(crowdFrames = null, crowdManual = false) }
         photo = source
         editSecond = second
         latestFrame = null

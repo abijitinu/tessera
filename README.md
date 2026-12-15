@@ -14,7 +14,8 @@ Free, no ads, no tracking. Android 10 or newer.
   Duotone, each with its own detail and style settings.
 - **Double exposure** takes two shots in a row, from either camera, and layers them as film would.
 - **Crowd** gathers moments for a few seconds and lays everyone who moved over the empty scene,
-  so one place fills with people from many moments. Hand-held works; a tripod is cleaner.
+  so one place fills with people from many moments. Hand-held works; a tripod is cleaner Use the timer, or
+  Tap mode to pick each moment yourself.
 - **Shoot and it's saved.** Every shot goes straight to Pictures/Tessera as a lossless PNG.
 - **Your pictures, one tap away.** The thumbnail next to the shutter opens them. Swipe through,
   share, edit or delete.

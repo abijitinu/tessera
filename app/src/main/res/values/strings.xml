@@ -17,7 +17,15 @@
     <string name="effect_double">Double</string>
     <string name="effect_tiltshift">Tilt-shift</string>
     <string name="effect_crowd">Crowd</string>
-    <string name="detail_seconds">Seconds</string>
+    <string name="detail_timer">Timer</string>
+    <string name="crowd_by_hand">Tap</string>
+    <string name="crowd_mode_hand">Tap mode</string>
+    <string name="crowd_mode_timer">Timer mode</string>
+    <string name="crowd_ready_hand">Tap the shutter for each moment, then Save. Hand-held works; a tripod or a steady surface gives the cleanest result.</string>
+    <string name="crowd_hand">%1$d moments. Tap for more, then Save.</string>
+    <string name="crowd_save">Save</string>
+    <string name="crowd_need_two">Take at least two moments to make a crowd.</string>
+    <string name="crowd_moved">That moment didn\'t line up. Hold the phone where it was and try again.</string>
     <string name="style_ghosts">Ghosts</string>
     <string name="crowd_ready">Hold still while people move. Hand-held works; a tripod or a steady surface gives the cleanest result.</string>
     <string name="crowd_recording">Keep still… %1$d moments so far. Tap the shutter to stop.</string>

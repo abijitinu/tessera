@@ -196,19 +196,7 @@ private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -
             Box(modifier) {
                 Picture(model, editing = false, painting = false, hint = false, modifier = Modifier.fillMaxSize())
                 if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
-                if (state.camera.effect == Effect.CROWD) {
-                    Text(
-                        if (state.crowdFrames != null) {
-                            stringResource(R.string.crowd_recording, state.crowdFrames)
-                        } else {
-                            stringResource(R.string.crowd_ready)
-                        },
-                        Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Night.copy(alpha = 0.85f))
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (state.crowdFrames != null) Coral else Cream,
-                    )
-                }
+                if (state.camera.effect == Effect.CROWD) CrowdBar(model, state, Modifier.align(Alignment.BottomCenter))
                 if (state.camera.effect == Effect.DOUBLE) {
                     Row(
                         Modifier.align(Alignment.BottomCenter).padding(12.dp).background(Night.copy(alpha = 0.85f))
@@ -251,13 +239,48 @@ private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(Modifier.weight(1f)) { GalleryButton(model, state) }
-                Shutter(model::capture, recording = state.crowdFrames != null)
+                Shutter(model::capture, recording = state.crowdFrames != null && !state.crowdManual)
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                     if (state.crowdFrames == null) IconButton(PixelIcon.FLIP, R.string.switch_camera, model::switchCamera)
                 }
             }
         },
     )
+}
+
+/** Crowd's tips, progress and buttons, over the bottom of the picture. */
+@Composable
+private fun CrowdBar(model: CameraViewModel, state: UiState, modifier: Modifier) {
+    val frames = state.crowdFrames
+    val manual = if (frames != null) state.crowdManual else state.camera.tuning.detail == 0
+    Row(
+        modifier.padding(12.dp).background(Night.copy(alpha = 0.85f)).padding(start = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            when {
+                frames == null && manual -> stringResource(R.string.crowd_ready_hand)
+                frames == null -> stringResource(R.string.crowd_ready)
+                manual -> stringResource(R.string.crowd_hand, frames)
+                else -> stringResource(R.string.crowd_recording, frames)
+            },
+            Modifier.weight(1f, fill = false).padding(vertical = 12.dp),
+            style = MaterialTheme.typography.labelMedium,
+            color = if (frames != null) Coral else Cream,
+        )
+        when {
+            frames == null -> TextButton({ model.setCrowdManual(!manual) }) {
+                Text(stringResource(if (manual) R.string.crowd_mode_timer else R.string.crowd_mode_hand), color = Coral)
+            }
+            manual -> {
+                TextButton(model::discardCrowd) { Text(stringResource(R.string.double_restart), color = Cream) }
+                TextButton(model::saveCrowd, enabled = frames >= 2) {
+                    Text(stringResource(R.string.crowd_save), color = if (frames >= 2) Coral else Cream.copy(alpha = 0.4f))
+                }
+            }
+            else -> Spacer(Modifier.width(12.dp))
+        }
+    }
 }
 
 @Composable

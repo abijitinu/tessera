@@ -62,7 +62,8 @@ enum class Effect(
     /** Two pictures in one. The camera takes them as two shots in a row. */
     DOUBLE(Kind.TESSERA, details = listOf(30, 50, 70), defaultDetail = 50, styles = 3),
     /** Many moments in one: a burst of frames with everyone who moved laid over the empty scene. */
-    CROWD(Kind.TESSERA, details = listOf(3, 5, 8), defaultDetail = 5, styles = 2),
+    /** Detail is the timer in seconds; 0 means each moment is taken by hand. */
+    CROWD(Kind.TESSERA, details = listOf(0, 3, 5, 8), defaultDetail = 5, styles = 2),
     TILTSHIFT(Kind.TESSERA, details = listOf(8, 14, 20, 30), defaultDetail = 20, styles = 3),
     KALEIDO(Kind.TESSERA, details = listOf(4, 6, 8, 12, 16, 24), defaultDetail = 12, styles = 2),
     SHUFFLE(Kind.TESSERA, details = listOf(6, 8, 12, 16, 24, 32, 48), defaultDetail = 16, styles = 3, seeded = true),

@@ -1,0 +1,1 @@
+Crowd: people now come out whole instead of speckled, even when they overlap or move slowly. New Tap mode: press the shutter for each moment you want, see the crowd so far over the camera, then Save.

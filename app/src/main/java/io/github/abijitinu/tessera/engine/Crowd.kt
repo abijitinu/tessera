@@ -173,46 +173,72 @@ class CrowdBuilder(val width: Int, val height: Int) {
         private const val CAP = 40f
         private const val MIN_CHANGE = 45
         private const val GHOST_STRENGTH = 0.5f
-        /** A change must be this many times the pixel's usual wandering to count. */
-        private const val SPREAD_FACTOR = 2.5f
+        /** A ghost is at full strength where it differs from the scene by this much. */
+        private const val GHOST_FULL = 120f
         /** The fewest touching blocks that can be someone. */
         private const val MIN_BLOCKS = 6
 
         /** The empty scene, then each frame's moving parts laid over it. See-through pixels are gaps. */
         internal fun compose(frames: List<IntArray>, w: Int, h: Int, ghosts: Boolean): IntArray {
-            val spread = FloatArray(w * h)
-            val background = background(frames, w, h, spread)
+            val background = background(frames, w, h)
             if (frames.size < 2) return background
-            val out = background.copyOf()
-            val strength = if (ghosts) GHOST_STRENGTH else 1f
             coverage.clear()
+            val out = background.copyOf()
+            if (ghosts) {
+                // Every moment laid over the scene at half strength, where it truly differs from it.
+                for (frame in frames) {
+                    val motion = movingParts(frame, background, w, h)
+                    coverage += motion.alpha.sum() / motion.alpha.size
+                    for (i in out.indices) {
+                        val c = frame[i]
+                        if (motion.alpha[i] <= 0f || c ushr 24 == 0) continue
+                        val a = motion.alpha[i] * GHOST_STRENGTH * (difference(c, background[i]) / GHOST_FULL).coerceAtMost(1f)
+                        out[i] = mix(out[i], c, a)
+                    }
+                }
+                return out
+            }
+            // Solid: each pixel shows the moment where someone stands out most clearly there, so the
+            // soft margin round one person never paints the scene back over another.
+            val bestScore = FloatArray(w * h)
+            val bestAlpha = FloatArray(w * h)
+            val bestColour = IntArray(w * h)
             for (frame in frames) {
-                val alpha = movingParts(frame, background, spread, w, h)
-                coverage += alpha.sum() / alpha.size
+                val motion = movingParts(frame, background, w, h)
+                coverage += motion.alpha.sum() / motion.alpha.size
                 for (i in out.indices) {
-                    val a = alpha[i] * strength
-                    val c = frame[i]
-                    if (a <= 0f || c ushr 24 == 0) continue
-                    val o = out[i]
-                    out[i] = argb(
-                        byteOf(red(o) + (red(c) - red(o)) * a),
-                        byteOf(green(o) + (green(c) - green(o)) * a),
-                        byteOf(blue(o) + (blue(c) - blue(o)) * a),
-                    )
+                    val score = motion.alpha[i] * motion.weight[i]
+                    if (score <= bestScore[i] || frame[i] ushr 24 == 0) continue
+                    bestScore[i] = score
+                    bestAlpha[i] = motion.alpha[i]
+                    bestColour[i] = frame[i]
                 }
             }
+            for (i in out.indices) if (bestAlpha[i] > 0f) out[i] = mix(out[i], bestColour[i], bestAlpha[i])
             return out
         }
+
+        private fun difference(a: Int, b: Int) =
+            (abs(red(a) - red(b)) + abs(green(a) - green(b)) + abs(blue(a) - blue(b))).toFloat()
+
+        private fun mix(under: Int, over: Int, a: Float) = argb(
+            byteOf(red(under) + (red(over) - red(under)) * a),
+            byteOf(green(under) + (green(over) - green(under)) * a),
+            byteOf(blue(under) + (blue(over) - blue(under)) * a),
+        )
+
+        /**
+         * Where a frame has something that moved: [alpha] is how much of each pixel to take, with soft
+         * edges; [weight] is how clearly it differs from the scene around there, to pick between
+         * moments that overlap.
+         */
+        private class Motion(val alpha: FloatArray, val weight: FloatArray)
 
         /** How much of each frame the last [compose] took as moving, for checking. */
         internal val coverage = ArrayList<Float>()
 
-        /**
-         * For each pixel, the frame whose brightness is the middle one, so nobody passing by stays.
-         * [spread] gets how much the pixel's brightness wanders over the middle half of the frames,
-         * in the units [movingParts] uses: leaves, water and sensor noise wander, a passer-by doesn't.
-         */
-        private fun background(frames: List<IntArray>, w: Int, h: Int, spread: FloatArray): IntArray {
+        /** For each pixel, the frame whose brightness is the middle one, so nobody passing by stays. */
+        private fun background(frames: List<IntArray>, w: Int, h: Int): IntArray {
             val out = IntArray(w * h)
             val colours = IntArray(frames.size)
             val lumas = FloatArray(frames.size)
@@ -233,17 +259,19 @@ class CrowdBuilder(val width: Int, val height: Int) {
                     colours[j] = c
                 }
                 out[i] = if (n == 0) argb(0, 0, 0) else colours[n / 2]
-                if (n >= 4) spread[i] = (lumas[n * 3 / 4] - lumas[n / 4]) * 765f
             }
             return out
         }
 
         /**
-         * How much of each pixel of [frame] is something that moved, from 0 to 1. Changes are judged
-         * in small blocks, specks are dropped and the rest grown a little, so people come out whole
-         * with soft edges.
+         * How much of each pixel of [frame] is something that moved, from 0 to 1.
+         *
+         * Changes are judged in small blocks. Blocks that clearly changed start a shape, which then
+         * spreads into neighbouring blocks that changed only a little (clothes often match the
+         * background in places). Gaps and small holes are closed, specks too small to be someone are
+         * dropped, and the edge is softened, so people come out whole.
          */
-        private fun movingParts(frame: IntArray, background: IntArray, spread: FloatArray, w: Int, h: Int): FloatArray {
+        private fun movingParts(frame: IntArray, background: IntArray, w: Int, h: Int): Motion {
             val diff = IntArray(w * h) { i ->
                 val c = frame[i]
                 val b = background[i]
@@ -261,7 +289,9 @@ class CrowdBuilder(val width: Int, val height: Int) {
             val block = maxOf(2, w / 120)
             val bw = (w + block - 1) / block
             val bh = (h + block - 1) / block
-            val on = BooleanArray(bw * bh)
+            val strong = BooleanArray(bw * bh)
+            val weak = BooleanArray(bw * bh)
+            val share = FloatArray(bw * bh)
             for (by in 0 until bh) for (bx in 0 until bw) {
                 var changed = 0
                 var total = 0
@@ -269,20 +299,42 @@ class CrowdBuilder(val width: Int, val height: Int) {
                     val d = diff[y * w + x]
                     if (d < 0) continue
                     total++
-                    if (d > threshold && d > spread[y * w + x] * SPREAD_FACTOR) changed++
+                    if (d > threshold) changed++
                 }
-                on[by * bw + bx] = total > 0 && changed * 10 > total * 3
+                if (total == 0) continue
+                share[by * bw + bx] = changed.toFloat() / total
+                strong[by * bw + bx] = changed * 10 >= total * 4
+                weak[by * bw + bx] = changed * 10 >= total
             }
-            fun neighbours(grid: BooleanArray, bx: Int, by: Int): Int {
+            // Strong blocks start shapes, which grow through weak ones.
+            var mask = grow(strong, weak, bw, bh)
+            mask = close(mask, bw, bh)
+            mask = fillHoles(mask, bw, bh, maxOf(4, bw * bh / 400))
+            mask = keepLarge(mask, bw, bh, maxOf(MIN_BLOCKS, bw * bh / 2000))
+            // One block of margin, then a soft edge.
+            val grown = FloatArray(bw * bh) { i ->
+                val x = i % bw
+                val y = i / bw
+                var any = false
+                for (yy in y - 1..y + 1) for (xx in x - 1..x + 1) {
+                    if (xx in 0 until bw && yy in 0 until bh && mask[yy * bw + xx]) any = true
+                }
+                if (any) 1f else 0f
+            }
+            // How clearly each block stands out, judged over its neighbours too, so a person's plain
+            // patches still beat the bare margin of someone passing later.
+            val clarity = FloatArray(bw * bh) { i ->
+                val x = i % bw
+                val y = i / bw
+                var sum = 0f
                 var n = 0
-                for (yy in by - 1..by + 1) for (xx in bx - 1..bx + 1) {
-                    if ((xx != bx || yy != by) && xx in 0 until bw && yy in 0 until bh && grid[yy * bw + xx]) n++
+                for (yy in y - 1..y + 1) for (xx in x - 1..x + 1) {
+                    if (xx in 0 until bw && yy in 0 until bh) { sum += share[yy * bw + xx]; n++ }
                 }
-                return n
+                0.02f + 0.5f * share[i] + 0.5f * sum / n
             }
-            val kept = keepLarge(on, bw, bh, maxOf(MIN_BLOCKS, bw * bh / 2000))
-            val grown = FloatArray(bw * bh) { if (kept[it] || neighbours(kept, it % bw, it / bw) >= 1) 1f else 0f }
             val alpha = FloatArray(w * h)
+            val weight = FloatArray(w * h)
             for (y in 0 until h) {
                 val fy = ((y + 0.5f) / block - 0.5f).coerceIn(0f, bh - 1f)
                 val y0 = fy.toInt()
@@ -296,9 +348,75 @@ class CrowdBuilder(val width: Int, val height: Int) {
                     val top = grown[y0 * bw + x0] * (1 - tx) + grown[y0 * bw + x1] * tx
                     val bottom = grown[y1 * bw + x0] * (1 - tx) + grown[y1 * bw + x1] * tx
                     alpha[y * w + x] = top * (1 - ty) + bottom * ty
+                    val clearTop = clarity[y0 * bw + x0] * (1 - tx) + clarity[y0 * bw + x1] * tx
+                    val clearBottom = clarity[y1 * bw + x0] * (1 - tx) + clarity[y1 * bw + x1] * tx
+                    weight[y * w + x] = clearTop * (1 - ty) + clearBottom * ty
                 }
             }
-            return alpha
+            return Motion(alpha, weight)
+        }
+
+        /** Every [weak] block joined, through touching weak blocks, to a [strong] one. */
+        private fun grow(strong: BooleanArray, weak: BooleanArray, bw: Int, bh: Int): BooleanArray {
+            val out = BooleanArray(strong.size)
+            val queue = IntArray(strong.size)
+            var size = 0
+            for (i in strong.indices) if (strong[i]) { out[i] = true; queue[size++] = i }
+            var next = 0
+            while (next < size) {
+                val at = queue[next++]
+                val x = at % bw
+                val y = at / bw
+                for (yy in y - 1..y + 1) for (xx in x - 1..x + 1) {
+                    if (xx !in 0 until bw || yy !in 0 until bh) continue
+                    val k = yy * bw + xx
+                    if (weak[k] && !out[k]) { out[k] = true; queue[size++] = k }
+                }
+            }
+            return out
+        }
+
+        /** Swells [on] by a block and shrinks it back, which closes narrow gaps. */
+        private fun close(on: BooleanArray, bw: Int, bh: Int): BooleanArray {
+            fun pass(src: BooleanArray, want: Boolean) = BooleanArray(src.size) { i ->
+                val x = i % bw
+                val y = i / bw
+                var hit = false
+                for (yy in y - 1..y + 1) for (xx in x - 1..x + 1) {
+                    if (xx in 0 until bw && yy in 0 until bh && src[yy * bw + xx] == want) hit = true
+                }
+                if (want) hit else !hit
+            }
+            val swollen = pass(on, true)
+            return pass(swollen, false)
+        }
+
+        /** Switches on enclosed holes in [on] smaller than [max] blocks. */
+        private fun fillHoles(on: BooleanArray, bw: Int, bh: Int, max: Int): BooleanArray {
+            val out = on.copyOf()
+            val seen = BooleanArray(on.size)
+            val group = IntArray(on.size)
+            for (start in on.indices) {
+                if (on[start] || seen[start]) continue
+                var size = 0
+                var next = 0
+                var edge = false
+                group[size++] = start
+                seen[start] = true
+                while (next < size) {
+                    val at = group[next++]
+                    val x = at % bw
+                    val y = at / bw
+                    if (x == 0 || y == 0 || x == bw - 1 || y == bh - 1) edge = true
+                    for ((xx, yy) in arrayOf(x - 1 to y, x + 1 to y, x to y - 1, x to y + 1)) {
+                        if (xx !in 0 until bw || yy !in 0 until bh) continue
+                        val k = yy * bw + xx
+                        if (!on[k] && !seen[k]) { seen[k] = true; group[size++] = k }
+                    }
+                }
+                if (!edge && size <= max) for (i in 0 until size) out[group[i]] = true
+            }
+            return out
         }
 
         /** [on] with every group of touching blocks smaller than [min] blocks switched off. */
@@ -328,6 +446,12 @@ class CrowdBuilder(val width: Int, val height: Int) {
                 if (size >= min) for (i in 0 until size) kept[group[i]] = true
             }
             return kept
+        }
+
+        /** [crowd] laid faintly over the [live] camera picture, to line up the next moment by hand. */
+        fun onionSkin(live: PixelBuffer, crowd: PixelBuffer, strength: Float = 0.5f): PixelBuffer {
+            val fitted = resample(crowd, Crop(0f, 0f, crowd.width.toFloat(), crowd.height.toFloat()), live.width, live.height)
+            return PixelBuffer(live.width, live.height, IntArray(live.width * live.height) { mix(live.argb[it], fitted.argb[it], strength) })
         }
 
         /** The size a crowd is built at for [shape], from a camera frame of [frameW]×[frameH]. */
