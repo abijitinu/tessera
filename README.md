@@ -20,6 +20,9 @@ Free, no ads, no tracking. Android 10 or newer.
   resolution: pixel art as lossless PNG, photographic looks as JPEG.
 - **A real camera.** Pinch or tap the zoom steps, including ultra-wide where the phone has it,
   tap to focus, and switch lenses on phones that list them separately.
+- **PRO controls.** Exposure, ISO, shutter speed, focus distance and white balance on curved
+  dials, with a live readout, plus Night, HDR and Portrait from the phone maker where the phone
+  offers them to apps. Controls a phone doesn't allow are hidden.
 - **Your pictures, one tap away.** The thumbnail next to the shutter opens them. Swipe through,
   share, edit or delete.
 - **Paint where the effect goes.** In the editor, paint over part of a photo with your finger and

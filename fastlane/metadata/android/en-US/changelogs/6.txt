@@ -1,0 +1,1 @@
+New PRO controls: exposure, ISO, shutter speed, focus distance and white balance, each on a curved dial you drag, with a live readout of what the camera is doing. Night, HDR and Portrait use your phone maker's own processing where the phone offers it to apps. Controls your phone doesn't allow are simply not shown.

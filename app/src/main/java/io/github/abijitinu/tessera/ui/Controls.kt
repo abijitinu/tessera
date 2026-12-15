@@ -1,6 +1,24 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.abijitinu.tessera.ui
 
+import androidx.compose.ui.draw.clipToBounds
+import kotlin.math.roundToInt
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.ui.text.style.TextAlign
+import io.github.abijitinu.tessera.shutterLabel
+import io.github.abijitinu.tessera.UiState
+import io.github.abijitinu.tessera.ProLimits
+import androidx.camera.extensions.ExtensionMode
+import android.hardware.camera2.CameraMetadata
 import io.github.abijitinu.tessera.UpdateState
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
@@ -509,3 +527,245 @@ private val Effect.styleLabels: List<Int>
         Effect.DUOTONE -> listOf(R.string.style_sunset, R.string.style_3d, R.string.style_ocean)
         else -> emptyList()
     }
+
+private enum class ProTab(@param:StringRes val label: Int) {
+    MODE(R.string.pro_mode),
+    EV(R.string.pro_ev),
+    ISO(R.string.pro_iso),
+    SHUTTER(R.string.pro_shutter),
+    FOCUS(R.string.pro_focus),
+    WB(R.string.pro_wb),
+}
+
+/**
+ * Manual camera controls, each starting at Auto, offered only where the camera allows them.
+ * Above them, what the camera is doing now.
+ */
+@Composable
+fun ProTray(model: CameraViewModel, state: UiState, modifier: Modifier = Modifier) {
+    val limits = state.limits
+    val pro = state.pro
+    val tabs = buildList {
+        if (state.modes.isNotEmpty()) add(ProTab.MODE)
+        if (limits != null) {
+            if (limits.hasEv) add(ProTab.EV)
+            if (limits.isoRange != null) add(ProTab.ISO)
+            if (limits.shutterRange != null) add(ProTab.SHUTTER)
+            if (limits.closestFocus > 0f) add(ProTab.FOCUS)
+            if (limits.whiteBalances.isNotEmpty()) add(ProTab.WB)
+        }
+    }
+    var chosen by rememberSaveable { mutableStateOf<ProTab?>(null) }
+    val auto = stringResource(R.string.pro_auto)
+    Column(modifier.fillMaxWidth()) {
+        val iso = pro.iso ?: state.autoIso
+        val shutter = pro.shutter ?: state.autoShutter
+        if (state.liveEffect && iso != null && shutter != null && state.mode == ExtensionMode.NONE) {
+            Text(
+                stringResource(R.string.pro_readout, iso, shutterLabel(shutter)),
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = Muted,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (tabs.isEmpty()) {
+            Text(
+                stringResource(if (state.mode != ExtensionMode.NONE) R.string.pro_none_in_mode else R.string.pro_none),
+                Modifier.fillMaxWidth().padding(16.dp),
+                style = MaterialTheme.typography.labelMedium,
+                color = Cream,
+                textAlign = TextAlign.Center,
+            )
+            return@Column
+        }
+        val tab = chosen?.takeIf { it in tabs } ?: tabs.first()
+        val evText = limits?.let { evLabel(pro.ev * it.evStep) } ?: "0"
+        fun focusText(d: Float?) = when {
+            d == null -> auto
+            d == 0f -> "∞"
+            1f / d >= 1f -> "${(1f / d).toInt()} m"
+            else -> "${(100f / d).toInt()} cm"
+        }
+        @Composable
+        fun current(t: ProTab): String = when (t) {
+            ProTab.MODE -> stringResource(modeLabel(state.mode))
+            ProTab.EV -> evText
+            ProTab.ISO -> pro.iso?.toString() ?: auto
+            ProTab.SHUTTER -> pro.shutter?.let(::shutterLabel) ?: auto
+            ProTab.FOCUS -> focusText(pro.focus)
+            ProTab.WB -> pro.whiteBalance?.let { stringResource(whiteBalanceLabel(it)) } ?: auto
+        }
+        // Each control with its current value; the chosen one opens its dial below.
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(), horizontalArrangement = Arrangement.Center) {
+            tabs.forEach { entry ->
+                val selected = entry == tab
+                Column(
+                    Modifier.selectable(selected, role = Role.Tab) { chosen = entry }
+                        .padding(horizontal = 3.dp)
+                        .background(if (selected) Panel else Color.Transparent)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(stringResource(entry.label), style = MaterialTheme.typography.labelSmall, color = Muted, maxLines = 1)
+                    Text(current(entry), style = MaterialTheme.typography.labelMedium, color = if (selected) Coral else Cream, maxLines = 1)
+                }
+            }
+        }
+        when (tab) {
+            ProTab.MODE -> Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.Center) {
+                Options(listOf(ExtensionMode.NONE) + state.modes, state.mode, { stringResource(modeLabel(it)) }) { model.setMode(it) }
+            }
+            ProTab.EV -> if (limits != null) {
+                // Whole and half stops only, which is what people reach for.
+                val steps = limits.evSteps.filter { i -> kotlin.math.abs(i * limits.evStep * 2 - kotlin.math.round(i * limits.evStep * 2)) < 0.01f }
+                ArcDial(steps.map { evLabel(it * limits.evStep) }, steps.indexOf(pro.ev).coerceAtLeast(0), stringResource(tab.label)) { i ->
+                    model.setPro { it.copy(ev = steps[i]) }
+                }
+            }
+            ProTab.ISO -> limits?.isoRange?.let { range ->
+                val stops = listOf<Int?>(null) + ProLimits.ISO_STOPS.filter { it in range }
+                ArcDial(stops.map { it?.toString() ?: auto }, stops.indexOf(pro.iso).coerceAtLeast(0), stringResource(tab.label)) { i ->
+                    model.setPro { it.copy(iso = stops[i]) }
+                }
+            }
+            ProTab.SHUTTER -> limits?.shutterRange?.let { range ->
+                val stops = listOf<Long?>(null) + ProLimits.SHUTTER_STOPS.filter { it in range }
+                ArcDial(stops.map { it?.let(::shutterLabel) ?: auto }, stops.indexOf(pro.shutter).coerceAtLeast(0), stringResource(tab.label)) { i ->
+                    model.setPro { it.copy(shutter = stops[i]) }
+                }
+            }
+            ProTab.FOCUS -> if (limits != null) {
+                val stops = listOf<Float?>(null, 0f) + ProLimits.FOCUS_METRES.map { 1f / it }.filter { it <= limits.closestFocus }
+                ArcDial(stops.map(::focusText), stops.indexOf(pro.focus).coerceAtLeast(0), stringResource(tab.label)) { i ->
+                    model.setPro { it.copy(focus = stops[i]) }
+                }
+            }
+            ProTab.WB -> if (limits != null) {
+                val modes = listOf<Int?>(null) + limits.whiteBalances
+                val labels = modes.map { m -> if (m == null) auto else stringResource(whiteBalanceLabel(m)) }
+                ArcDial(labels, modes.indexOf(pro.whiteBalance).coerceAtLeast(0), stringResource(tab.label)) { i ->
+                    model.setPro { it.copy(whiteBalance = modes[i]) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A curved scale of [values], like a dial seen edge-on: drag sideways to turn it, and the value under
+ * the marker at the top is chosen when the finger lifts. Tapping a value picks it straight away.
+ */
+@Composable
+private fun ArcDial(values: List<String>, selected: Int, name: String, onPick: (Int) -> Unit) {
+    if (values.isEmpty()) return
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelMedium
+    val pick by rememberUpdatedState(onPick)
+    // Where the dial is turned to, in steps; it follows the finger and settles on a whole step.
+    var turn by remember(values) { mutableFloatStateOf(selected.toFloat()) }
+    var dragging by remember { mutableStateOf(false) }
+    LaunchedEffect(selected, values) { if (!dragging) turn = selected.toFloat() }
+    val stepAngle = 13f
+    val chosenText = values[turn.roundToInt().coerceIn(values.indices)]
+    val description = "$name: $chosenText"
+    Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(112.dp)
+            .clipToBounds()
+            .semantics { contentDescription = description }
+            .pointerInput(values) {
+                val radius = size.width * 0.62f
+                detectHorizontalDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragEnd = {
+                        dragging = false
+                        val index = turn.roundToInt().coerceIn(values.indices)
+                        turn = index.toFloat()
+                        pick(index)
+                    },
+                    onDragCancel = { dragging = false },
+                ) { change, dx ->
+                    change.consume()
+                    val degrees = Math.toDegrees((dx / radius).toDouble()).toFloat()
+                    turn = (turn - degrees / stepAngle).coerceIn(0f, values.lastIndex.toFloat())
+                }
+            }
+            .pointerInput(values) {
+                val radius = size.width * 0.62f
+                detectTapGestures { p ->
+                    val cx = size.width / 2f
+                    val cy = 24.dp.toPx() + radius
+                    val angle = Math.toDegrees(kotlin.math.atan2((p.x - cx).toDouble(), (cy - p.y).toDouble())).toFloat()
+                    val index = (turn + angle / stepAngle).roundToInt().coerceIn(values.indices)
+                    turn = index.toFloat()
+                    pick(index)
+                }
+            },
+    ) {
+        val radius = size.width * 0.62f
+        val cx = size.width / 2f
+        val cy = 24.dp.toPx() + radius
+        val band = 6.dp.toPx()
+        // The dial's edge.
+        drawArc(
+            Panel, startAngle = -90f - 60f, sweepAngle = 120f, useCenter = false,
+            topLeft = Offset(cx - radius, cy - radius), size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2),
+            style = Stroke(band),
+        )
+        values.forEachIndexed { i, text ->
+            val angle = (i - turn) * stepAngle
+            if (kotlin.math.abs(angle) > 58f) return@forEachIndexed
+            val rad = Math.toRadians(angle.toDouble())
+            val sin = kotlin.math.sin(rad).toFloat()
+            val cos = kotlin.math.cos(rad).toFloat()
+            val near = kotlin.math.abs(i - turn) < 0.5f
+            // A tick on the edge, then the value just inside it.
+            drawLine(
+                if (near) Coral else Cream,
+                Offset(cx + sin * (radius - band), cy - cos * (radius - band)),
+                Offset(cx + sin * (radius + band), cy - cos * (radius + band)),
+                strokeWidth = 2.dp.toPx(),
+            )
+            val layout = measurer.measure(text, style.copy(color = if (near) Coral else Cream.copy(alpha = 1f - kotlin.math.abs(angle) / 70f)))
+            val at = Offset(cx + sin * (radius - 26.dp.toPx()), cy - cos * (radius - 26.dp.toPx()))
+            rotate(angle, pivot = at) {
+                drawText(layout, topLeft = Offset(at.x - layout.size.width / 2f, at.y - layout.size.height / 2f))
+            }
+        }
+        // The marker the chosen value sits under.
+        val top = cy - radius - band - 4.dp.toPx()
+        val w = 8.dp.toPx()
+        drawRect(Coral, Offset(cx - w / 2, top - 10.dp.toPx()), androidx.compose.ui.geometry.Size(w, 10.dp.toPx()))
+    }
+}
+
+private fun evLabel(ev: Float): String {
+    val halves = kotlin.math.round(ev * 2).toInt()
+    val text = if (halves % 2 == 0) "${kotlin.math.abs(halves / 2)}" else "${kotlin.math.abs(halves) / 2}.5"
+    return when {
+        halves > 0 -> "+$text"
+        halves < 0 -> "−$text"
+        else -> "0"
+    }
+}
+
+@StringRes
+fun modeLabel(mode: Int): Int = when (mode) {
+    ExtensionMode.NIGHT -> R.string.mode_night
+    ExtensionMode.HDR -> R.string.mode_hdr
+    ExtensionMode.BOKEH -> R.string.mode_portrait
+    ExtensionMode.AUTO -> R.string.mode_auto
+    else -> R.string.mode_photo
+}
+
+@StringRes
+private fun whiteBalanceLabel(mode: Int): Int = when (mode) {
+    CameraMetadata.CONTROL_AWB_MODE_INCANDESCENT -> R.string.wb_tungsten
+    CameraMetadata.CONTROL_AWB_MODE_FLUORESCENT -> R.string.wb_fluorescent
+    CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT -> R.string.wb_daylight
+    CameraMetadata.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT -> R.string.wb_cloudy
+    CameraMetadata.CONTROL_AWB_MODE_SHADE -> R.string.wb_shade
+    else -> R.string.wb_twilight
+}

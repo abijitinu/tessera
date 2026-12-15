@@ -16,6 +16,7 @@ Tessera is a camera that remixes everything you point it at, live. Pick an effec
 <ul>
 <li>Every shot is saved right away at full resolution in Pictures/Tessera: pixel art as lossless PNG, photographic looks as JPEG</li>
 <li>Pinch or tap to zoom, including ultra-wide where your phone has it, and tap to focus</li>
+<li>PRO controls: exposure, ISO, shutter speed, focus and white balance on curved dials, plus Night, HDR and Portrait where your phone offers them</li>
 <li>Tap the thumbnail by the shutter to swipe through your pictures, share, edit or delete them</li>
 <li>Paint over part of a photo with your finger so only that part gets the effect</li>
 <li>Change the effect of any shot later: Tessera keeps the original photo</li>

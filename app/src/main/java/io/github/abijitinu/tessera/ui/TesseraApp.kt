@@ -101,6 +101,9 @@ import io.github.abijitinu.tessera.Shot
 import io.github.abijitinu.tessera.UiEvent
 import io.github.abijitinu.tessera.UiState
 import io.github.abijitinu.tessera.UpdateState
+import androidx.camera.extensions.ExtensionMode
+import androidx.camera.view.PreviewView
+import androidx.compose.ui.viewinterop.AndroidView
 import io.github.abijitinu.tessera.engine.Effect
 import io.github.abijitinu.tessera.toBitmap
 import kotlinx.coroutines.Dispatchers
@@ -188,7 +191,11 @@ private fun ScreenLayout(
 private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -> Unit) {
     var camera by remember { mutableStateOf<Camera?>(null) }
     var tuning by rememberSaveable { mutableStateOf(false) }
-    CameraFeed(model, state.frontCamera, state.lens) { camera = it }
+    var proOpen by rememberSaveable { mutableStateOf(false) }
+    // The plain camera view, used only in a phone maker's mode that can't send live frames.
+    val context = LocalContext.current
+    val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
+    CameraFeed(model, state.frontCamera, state.lens, state.mode, if (state.liveEffect) null else previewView.surfaceProvider) { camera = it }
     KeepScreenOn()
     val flash = remember { Animatable(0f) }
     LaunchedEffect(state.shutterCount) {
@@ -201,11 +208,21 @@ private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -
         picture = { modifier ->
             Box(modifier) {
                 val display = LocalView.current.display
-                Picture(
-                    model, editing = false, painting = false, hint = false, modifier = Modifier.fillMaxSize(),
-                    onZoom = { change -> model.setZoom(model.state.value.zoom * change) },
-                    onTap = { u, v -> display?.let { model.focusAt(u, v, it) } },
-                )
+                if (state.liveEffect) {
+                    Picture(
+                        model, editing = false, painting = false, hint = false, modifier = Modifier.fillMaxSize(),
+                        onZoom = { change -> model.setZoom(model.state.value.zoom * change) },
+                        onTap = { u, v -> display?.let { model.focusAt(u, v, it) } },
+                    )
+                } else {
+                    AndroidView({ previewView }, Modifier.fillMaxSize())
+                    Text(
+                        stringResource(R.string.mode_after, stringResource(modeLabel(state.mode))),
+                        Modifier.align(Alignment.TopCenter).padding(12.dp).background(Night.copy(alpha = 0.85f)).padding(10.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Cream,
+                    )
+                }
                 if (flash.value > 0f) Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = flash.value)))
                 Column(Modifier.align(Alignment.BottomCenter), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (state.crowdFrames == null) ZoomChips(model, state)
@@ -241,13 +258,21 @@ private fun CameraScreen(model: CameraViewModel, state: UiState, openPhoto: () -
             ) {
                 LightButton(camera)
                 ShapeButton(model, state)
+                ProButton(state, proOpen) {
+                    proOpen = !proOpen
+                    if (proOpen) tuning = false
+                }
                 Spacer(Modifier.weight(1f))
-                IconButton(PixelIcon.TUNE, R.string.more_settings, { tuning = !tuning }, active = tuning)
+                IconButton(PixelIcon.TUNE, R.string.more_settings, {
+                    tuning = !tuning
+                    if (tuning) proOpen = false
+                }, active = tuning)
                 IconButton(PixelIcon.PHOTO, R.string.open_photo, openPhoto)
             }
         },
         bottom = {
             if (tuning) SettingsTray(model, state.camera, edit = null)
+            if (proOpen) ProTray(model, state)
             EffectStrip(model, state.camera.effect, Modifier.padding(top = 4.dp))
             Row(
                 Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 14.dp),
@@ -314,6 +339,23 @@ private fun zoomLabel(zoom: Float): String {
         tenths < 10 -> "." + tenths
         else -> "${tenths / 10}.${tenths % 10}"
     }
+}
+
+/** Opens the manual controls. It shows the maker's mode in use, and lights up when anything is set by hand. */
+@Composable
+private fun ProButton(state: UiState, open: Boolean, onClick: () -> Unit) {
+    val active = open || state.pro.anyManual || state.mode != ExtensionMode.NONE
+    val label = if (state.mode != ExtensionMode.NONE) stringResource(modeLabel(state.mode)) else stringResource(R.string.pro)
+    val description = stringResource(R.string.pro_controls)
+    Box(
+        Modifier
+            .height(56.dp)
+            .background(if (active) Cream else Panel)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) { Text(label, style = MaterialTheme.typography.labelLarge, color = if (active) Night else Cream) }
 }
 
 /** Says when a newer Tessera is out, and installs it. */

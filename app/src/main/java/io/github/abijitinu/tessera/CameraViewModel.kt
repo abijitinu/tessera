@@ -87,6 +87,17 @@ data class UiState(
     val zoom: Float = 1f,
     val zoomMin: Float = 1f,
     val zoomMax: Float = 1f,
+    /** Manual camera settings, and what the camera in use allows (null when it allows none). */
+    val pro: Pro = Pro(),
+    val limits: ProLimits? = null,
+    /** What auto exposure is choosing right now, for the readout. */
+    val autoIso: Int? = null,
+    val autoShutter: Long? = null,
+    /** The phone maker's modes this camera offers, and the one in use (ExtensionMode.NONE for none). */
+    val modes: List<Int> = emptyList(),
+    val mode: Int = 0,
+    /** False when the chosen mode can't send live frames: the plain camera shows and the effect comes after. */
+    val liveEffect: Boolean = true,
     /** Counts shutter presses, so the screen can flash for each. */
     val shutterCount: Int = 0,
     val busy: Boolean = false,
@@ -383,12 +394,16 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             }
             return
         }
-        val (frame, front) = latestFrame ?: return
+        // In a phone maker's mode without live frames there is only the still to go on.
+        val (frame, front) = latestFrame ?: (if (!now.liveEffect && still != null) null to now.frontCamera else return)
+        if (frame == null && now.camera.effect == Effect.CROWD) return
         _state.update { it.copy(shutterCount = it.shutterCount + 1) }
         // Front camera shots are mirrored like the preview, so the picture matches what was seen.
-        val seen = if (front) frame.mirrored() else frame
+        val seen = frame?.let { if (front) it.mirrored() else it }
         // The full-size still, or the frame on screen if the camera can't give one in time.
-        val photo = viewModelScope.async { takeStill(front) ?: seen }
+        val photo = viewModelScope.async {
+            takeStill(front) ?: seen ?: throw java.io.IOException("The camera gave no picture")
+        }
         val first = firstStill
         if (now.camera.effect == Effect.DOUBLE && first == null) {
             firstExposure = seen
@@ -401,6 +416,11 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
             viewModelScope.launch {
                 try {
                     takeShot(photo.await(), now.camera, first?.await())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("Tessera", "Shot failed", e)
+                    report(R.string.save_failed)
                 } finally {
                     _state.update { it.copy(saving = it.saving - 1) }
                 }
@@ -440,12 +460,54 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Called by the camera feed when a camera starts or stops. */
-    fun attachCamera(camera: Camera?, still: ImageCapture?) {
+    /** Called by the camera feed when a camera starts or stops. [limits] is null where manual control isn't allowed. */
+    fun attachCamera(camera: Camera?, still: ImageCapture?, limits: ProLimits?) {
         this.camera = camera
         this.still = still
         zoomKnown = false
         if (camera != null) readZoom()
+        if (camera == null) return
+        _state.update { it.copy(limits = limits) }
+        if (limits != null) applyPro(camera, _state.value.pro, limits, autoExposure)
+    }
+
+    /** What auto exposure last chose, from the camera thread. */
+    @Volatile private var autoExposure: Pair<Int, Long>? = null
+    @Volatile private var exposureShown = 0L
+
+    fun onExposure(iso: Int?, shutter: Long?) {
+        if (iso == null || shutter == null) return
+        val pro = _state.value.pro
+        if (!pro.manualExposure) autoExposure = iso to shutter
+        val now = SystemClock.elapsedRealtime()
+        if (now - exposureShown < 300) return
+        exposureShown = now
+        _state.update { if (it.autoIso == iso && it.autoShutter == shutter) it else it.copy(autoIso = iso, autoShutter = shutter) }
+    }
+
+    /** Changes the manual camera settings and sends them to the camera. */
+    fun setPro(change: (Pro) -> Pro) {
+        val pro = change(_state.value.pro)
+        _state.update { it.copy(pro = pro) }
+        val cam = camera ?: return
+        val limits = _state.value.limits ?: return
+        applyPro(cam, pro, limits, autoExposure)
+    }
+
+    fun setModes(modes: List<Int>) {
+        if (modes != _state.value.modes) _state.update { it.copy(modes = modes) }
+    }
+
+    fun setLiveEffect(live: Boolean) {
+        if (!live) latestFrame = null
+        _state.update { it.copy(liveEffect = live) }
+    }
+
+    /** Switches to one of the phone maker's modes, or back to the normal camera. */
+    fun setMode(mode: Int) {
+        if (burst != null) return
+        latestFrame = null
+        _state.update { it.copy(mode = mode, pro = Pro()) }
     }
 
     private fun readZoom() {
@@ -462,7 +524,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     fun nextLens() {
         if (burst != null || _state.value.frontCamera) return
         latestFrame = null
-        _state.update { it.copy(lens = (it.lens + 1) % maxOf(1, it.lensCount)) }
+        _state.update { it.copy(lens = (it.lens + 1) % maxOf(1, it.lensCount), pro = Pro()) }
     }
 
     /** Zooms to [ratio], within what the camera allows. */
@@ -485,7 +547,12 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
         val x = (crop.left + u * crop.width) / frame.width
         val y = (crop.top + v * crop.height) / frame.height
         val point = DisplayOrientedMeteringPointFactory(display, cam.cameraInfo, 1f, 1f).createPoint(x, y)
-        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE)
+        val pro = _state.value.pro
+        // Settings chosen by hand win over a tap.
+        val flags = (if (pro.focus == null) FocusMeteringAction.FLAG_AF else 0) or
+            (if (!pro.manualExposure) FocusMeteringAction.FLAG_AE else 0)
+        if (flags == 0) return
+        val action = FocusMeteringAction.Builder(point, flags)
             .setAutoCancelDuration(5, java.util.concurrent.TimeUnit.SECONDS)
             .build()
         cam.cameraControl.startFocusAndMetering(action)
@@ -699,7 +766,7 @@ class CameraViewModel(app: Application) : AndroidViewModel(app) {
     fun switchCamera() {
         if (burst != null) return
         latestFrame = null
-        _state.update { it.copy(frontCamera = !it.frontCamera, zoom = 1f) }
+        _state.update { it.copy(frontCamera = !it.frontCamera, zoom = 1f, pro = Pro()) }
         prefs.edit { putBoolean(KEY_FRONT, _state.value.frontCamera) }
     }
 
