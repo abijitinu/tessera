@@ -50,7 +50,7 @@ Builds:
 
   - versionName: 1.4.0
     versionCode: 6
-    commit: v1.4.0
+    commit: 9167d487ebc9b3cad400d4d911732bd4724dc57d
     subdir: app
     gradle:
       - yes
